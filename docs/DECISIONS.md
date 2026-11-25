@@ -21,4 +21,12 @@ Before every task, Alpha names the best-suited Anthropic model.
 - Haiku 4.5 (claude-haiku-4-5): mechanical - boilerplate, config, doc/tracker edits, routine checks.
 
 # Decision 2026-11-25 (Alpha, from measured Stage 1 data)
-Exact-sequence lookup baseline is MANDATORY in Stage 2 alongside Isolation Forest (test F1 0.787, FPR 1.63pct, recall 99.94pct). All Stage 2 metrics reported on all blocks AND unique sequences. Only fit_eligible blocks (train split + normal) may fit anything. Vocab = 19 real events (size 21).
+Exact-sequence lookup baseline is MANDATORY in Stage 2 alongside Isolation Forest (test F1 0.787, FPR 1.63pct, recall 99.94pct). [SUPERSEDED same day by the Stage 2 recon below: the exact-sequence lookup is weak only because of harmless reordering; the real bar is the multiset lookup.] All Stage 2 metrics reported on all blocks AND unique sequences. Only fit_eligible blocks (train split + normal) may fit anything. Vocab = 19 real events (size 21).
+
+# Decision 2026-11-25 (Alpha, Stage 2 planning; PENDING Pavan's approval)
+- Bar to beat on HDFS = multiset (event-count) lookup: test F1 0.9895 (FPR 0.011%, recall 98.28%, FP 12, FN 58).
+- Operating points = FPR grid 0.01, 0.05, 0.1, 0.5, 1 percent + lookup-matched, thresholds from val-normal only (NOT a p99 rule).
+- Metrics on all blocks AND unique sequences AND per novelty level (L0 exact seen, L1 same counts new order, L2 known events new counts, L3 unseen event). L1 is a diagnostic, never a tuning target (val has 20 anomalies).
+- Primary model = full-prefix LSTM LM with EOS token trained on deduplicated sequences with multiplicity weights; windows 5/10/20 are ablations.
+- Test set evaluated once per frozen run (registry-enforced). Only Stage 2 download: PyTorch CPU wheel from the CPU index.
+- Recommendation for Pavan after step 2.6: promote a second dataset where order matters (OpenStack or BGL) because HDFS saturates under counting.
