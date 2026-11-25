@@ -99,3 +99,32 @@ Code: `backend/ingestion/pipeline.py` (chunked Parquet writer, atomic .tmp renam
 Outputs: `datasets/interim/events.parquet`, `datasets/interim/masked_map.parquet` (54 rows; replaying it through a fresh `LogParser.from_masked_map` reproduces identical event ids, tested), `datasets/processed/templates.parquet`. All gitignored.
 
 **Implication for the model (flag for Stage 2):** the vocabulary is long-tailed. About a dozen events occur fewer than 10 times in 11M lines (E50 occurs once). After the block-level split some of them will exist only in one split; the train-only vocabulary maps the rest to UNK. That is by design (novelty = signal) but means per-event top-k accuracy must be reported with the rare events separated out.
+
+## Step 6 — Sequences, leakage-safe splits, vocabulary (2026-11-25) — VERIFIED
+Code: `backend/ingestion/sequence_builder.py` (DuckDB, memory-capped), `backend/ingestion/splits.py`, CLI `scripts/build_sequences.py`, independent checker `scripts/verify_sequences.py` (SQL only, shares no code with splits.py; exit code 1 on any failure). 60 tests total (13 new), ruff clean. Real run: 12.4 s.
+
+**Protocol as built:** unit = block; stratified by label; seed 42; 70/10/20 with round-half-up per class; blocks put in canonical block_id order BEFORE the seeded permutation, so the split does not depend on row order (tested by shuffling input). `fit_eligible` = train AND normal; it is the ONLY population allowed to fit anything. Vocabulary built from fit_eligible only; everything else maps to UNK=1; PAD=0 reserved. Split digest (sha256 of sorted block_id,split) stored in `splits_manifest.json`: `6b90f8f2f67b6ba05b3ecab73055e60e65f52d0031695bff2b4a5a4289f8f4dc`.
+
+| Split | Normal | Anomalous |
+|---|---|---|
+| train | 390,756 (all fit_eligible) | 11,787 (kept, never fitted) |
+| val | 55,822 | 1,684 |
+| test | 111,645 | 3,367 |
+
+Independent checks (18/18 PASS): 575,061 one-per-block rows; labels equal the raw CSV; per-class counts recomputed from first principles; fit_eligible == train & normal; vocab == events present in fit_eligible blocks; every token equals the vocab map (0 errors); PAD never used; list lengths agree; timestamps non-decreasing in every block; each of the 11,175,629 log lines used exactly once; split digest recomputed in SQL equals the manifest.
+
+### Findings that change how Stage 2 must be judged (read these)
+1. **Vocabulary is 19 real events (size 21), not 53.** 34 of the 53 templates never occur in a train-normal block: they appear only in anomalies, val or test. 3,845 of 16,838 anomalous blocks (22.8%) contain at least one UNK event; **0 normal val/test blocks do**. So "contains an event unseen in normal training" alone separates nearly a quarter of the anomalies with zero false positives.
+2. **A trivial exact-sequence lookup is a strong baseline.** Only 11,746 distinct sequences exist among 390,756 train-normal blocks. Flagging a block as anomalous iff its exact event sequence never occurs in train-normal gives (no learning, no order model):
+
+| | FPR | Recall | Precision | F1 |
+|---|---|---|---|---|
+| val | 1.71% | 99.94% | 63.85% | 0.7792 |
+| test | 1.63% | 99.94% | 64.86% | 0.7867 |
+
+   Only 17 of 16,838 anomalies (0.10%) are exact copies of a normal training sequence. Consequence: HDFS is close to a set-membership problem, so "high recall" is nearly free. The meaningful questions for the LSTM are **precision/false-positive rate at that recall**, and **ranking quality (PR-AUC)**, not recall. This baseline is now MANDATORY in Stage 2 next to Isolation Forest, and the interview story is "does the LSTM beat a lookup table, and where?"
+3. **Normal val/test blocks are 98.3% exact duplicates of train sequences** (54,869 of 55,822 val; 109,822 of 111,645 test). Headline metrics on all blocks are therefore dominated by a few thousand repeated sequences. Stage 2 must report metrics both on all blocks AND on **unique sequences** (one weight per distinct sequence), and must not present the all-blocks FPR as the whole truth.
+4. Labels are block-level, so these are sequence-level results; event-level "which event was wrong" explanations (differentiator D1) are a model feature, not something the labels can validate.
+
+## Stage 1 outcome
+Deliverable met: clean labelled event sequences with line-number lineage, documented leakage-safe splits, train-only vocabulary, reusable pipeline (60 tests, all verified on real data). Not yet done (Stage 2): windowing / PyTorch Dataset, Isolation Forest + exact-lookup baselines, LSTM.

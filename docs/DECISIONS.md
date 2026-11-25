@@ -19,3 +19,6 @@ Before every task, Alpha names the best-suited Anthropic model.
 - Opus 4.8 (claude-opus-4-8): architecture, LSTM + scoring design, threshold/eval methodology, hard debugging, security review, citation/abstention design.
 - Sonnet 4.6 (claude-sonnet-4.6): default implementation - ingestion, FastAPI, React, Rust sidecar manager, tests, RAG code.
 - Haiku 4.5 (claude-haiku-4-5): mechanical - boilerplate, config, doc/tracker edits, routine checks.
+
+# Decision 2026-11-25 (Alpha, from measured Stage 1 data)
+Exact-sequence lookup baseline is MANDATORY in Stage 2 alongside Isolation Forest (test F1 0.787, FPR 1.63pct, recall 99.94pct). All Stage 2 metrics reported on all blocks AND unique sequences. Only fit_eligible blocks (train split + normal) may fit anything. Vocab = 19 real events (size 21).
