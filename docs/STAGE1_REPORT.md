@@ -65,3 +65,20 @@ Code: `backend/ingestion/log_reader.py` (lazy generator, CRLF/LF/bad-byte tolera
 | Timestamps | 2008-11-09 20:35:18 .. 2008-11-11 11:16:28 UTC; **0 out-of-order lines** (still sorted by (ts, line_no) downstream) |
 
 **Resolved risk:** the earlier "multi-block lines" concern is moot for HDFS v1: every line carries exactly one distinct block, so no line is duplicated across sequences and sequence lengths are not inflated.
+
+## Step 5a — Redaction + Drain3 wrapper (built test-first; sample run only, 2026-11-25)
+Code: `backend/ingestion/redaction.py`, `backend/ingestion/parser.py`; tests `test_redaction.py`, `test_parser.py` (39 pass in total); sampler `scripts/sample_templates.py`. **The full Drain3 run has NOT been executed yet** (awaiting go).
+
+### Template granularity (a real finding — it changed the defaults)
+Drain3 merges lines by token-similarity. On the first 1M lines:
+
+| Setting | Templates | Problem |
+|---|---|---|
+| sim_th 0.4 (Drain3 default) | 36 | `PacketResponder N for block B terminating` (1,706,679 lines in the full file) and `... Interrupted.` (**49 lines**) collapse into ONE template with a wildcard. A rare, likely-anomalous event becomes invisible to the model. Same at 0.6 and 0.8. |
+| sim_th 0.9, no path masking | 47 | Keeps "Interrupted." separate, but splits `allocateBlock` into 9 templates purely by file path (`job.jar`, `job.split`, `part-NN` ...) = noise. |
+| **sim_th 0.9 + `<PATH>` masking (chosen)** | **38** | `allocateBlock` = 1 event (66,167), `Deleting block ... file <PATH>` = 1 event, "Interrupted." stays its own event. |
+
+Decisions: (1) mask multi-segment file paths as `<PATH>` (variable and possibly sensitive; a lone `/<IP>` is deliberately not a path); (2) `drain.sim_th = 0.9` in `configs/stage1.yaml`; (3) regression tests pin both behaviours.
+Why not just trust LogHub's 29: our templates are **finer** (rare Java-exception variants stay separate) which preserves signal; 38 on 1M lines, expect more on the full file. Mapping to LogHub's official event ids is only a cross-check, not a target.
+Sample leak check: 0 of 1,000,000 masked lines contain a digit, IP or `blk_`. Speed: ~47k lines/s with 38 distinct strings ever reaching Drain3 (memoization works); full run estimate about 4-5 minutes, not 15-40.
+Caveat: a high threshold also means a few unseen-in-train exception strings become separate events at inference; those map to UNK, which is the intended novelty signal.

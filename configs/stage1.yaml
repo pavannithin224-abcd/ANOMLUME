@@ -18,6 +18,10 @@ split:
   val_frac: 0.10
   test_frac: 0.20
   stratify_by: label
+drain:
+  sim_th: 0.9        # see docs/STAGE1_REPORT.md "Template granularity": 0.4-0.8 erase rare signals
+  depth: 4
+  max_children: 100
 vocab:
   pad_id: 0
   unk_id: 1
