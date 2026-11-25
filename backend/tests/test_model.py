@@ -106,3 +106,18 @@ def test_model_can_memorize_and_scores_novelty_higher():
     novel = sequence_scores(m, [(5, 4, 3, 2)], vocab_size=21)[0]  # reversed, never trained
     assert seen["mean_nll"] < novel["mean_nll"]
     assert seen["max_nll"] < novel["max_nll"]
+
+
+def test_fast_block_scores_match_sequence_scores():
+    import numpy as np
+
+    from backend.models.detector import block_score, fast_block_scores, sequence_scores
+
+    torch.manual_seed(0)
+    m = SeqLM(vocab_size=21, emb=16, hidden=32)
+    m.eval()
+    seqs = [(2, 3, 4, 5), (2, 5), (2, 3, 6, 6, 5), (7, 8)]
+    slow = sequence_scores(m, seqs, vocab_size=21)
+    fast = fast_block_scores(m, seqs, vocab_size=21)
+    for agg in ("max", "mean", "sum", "mean_top3", "miss_top1", "miss_top3"):
+        assert np.allclose(fast[agg], block_score(slow, agg), atol=1e-5), agg

@@ -11,7 +11,12 @@ from backend.models.dataset import special_ids
 
 class SeqLM(nn.Module):
     def __init__(
-        self, vocab_size: int, emb: int = 64, hidden: int = 128, layers: int = 1, dropout: float = 0.2
+        self,
+        vocab_size: int,
+        emb: int = 64,
+        hidden: int = 128,
+        layers: int = 1,
+        dropout: float = 0.2,
     ):
         super().__init__()
         s = special_ids(vocab_size)
@@ -19,7 +24,10 @@ class SeqLM(nn.Module):
         self.pad_id = s["pad"]
         self.embed = nn.Embedding(self.num_emb, emb, padding_idx=self.pad_id)
         self.lstm = nn.LSTM(
-            emb, hidden, num_layers=layers, batch_first=True,
+            emb,
+            hidden,
+            num_layers=layers,
+            batch_first=True,
             dropout=dropout if layers > 1 else 0.0,
         )
         self.drop = nn.Dropout(dropout)

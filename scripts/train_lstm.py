@@ -39,8 +39,10 @@ def main() -> int:
 
     vocab = json.loads(Path("datasets/processed/vocab.json").read_text())
     vocab_size = vocab["size"]
-    t = pq.read_table("datasets/processed/sequences.parquet",
-                      columns=["label", "split", "fit_eligible", "token_ids"])
+    t = pq.read_table(
+        "datasets/processed/sequences.parquet",
+        columns=["label", "split", "fit_eligible", "token_ids"],
+    )
     label = t.column("label").to_numpy()
     split = np.array(t.column("split").to_pylist())
     fit = t.column("fit_eligible").to_numpy()
@@ -53,14 +55,24 @@ def main() -> int:
     val_seqs = [toks[i] for i in val_idx]
     val_y = label[val_idx]
 
-    print(f"train unique {len(train_seqs):,} (from {int(fit.sum()):,}); "
-          f"val-normal unique {len(val_norm_seqs):,}; val blocks {len(val_seqs):,}")
+    print(
+        f"train unique {len(train_seqs):,} (from {int(fit.sum()):,}); "
+        f"val-normal unique {len(val_norm_seqs):,}; val blocks {len(val_seqs):,}"
+    )
 
-    cfg = TrainConfig(vocab_size=vocab_size, hidden=args.hidden, layers=args.layers,
-                      max_epochs=args.epochs, patience=args.patience, seed=42)
+    cfg = TrainConfig(
+        vocab_size=vocab_size,
+        hidden=args.hidden,
+        layers=args.layers,
+        max_epochs=args.epochs,
+        patience=args.patience,
+        seed=42,
+    )
     model, hist = train_model(train_seqs, train_w, val_norm_seqs, val_norm_w, cfg)
-    print(f"trained {hist.best_epoch + 1} epochs (best val NLL {hist.best_val_nll:.4f}) "
-          f"in {hist.seconds:.1f}s")
+    print(
+        f"trained {hist.best_epoch + 1} epochs (best val NLL {hist.best_val_nll:.4f}) "
+        f"in {hist.seconds:.1f}s"
+    )
 
     scores = sequence_scores(model, val_seqs, vocab_size)
     print("\nval ranking by aggregation:")

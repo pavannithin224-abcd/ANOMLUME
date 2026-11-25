@@ -90,7 +90,9 @@ def train_model(
     opt = torch.optim.Adam(model.parameters(), lr=cfg.lr)
     ds = SequenceDataset(train_seqs, train_weights, cfg.vocab_size)
     gen = torch.Generator().manual_seed(cfg.seed)
-    loader = DataLoader(ds, batch_size=cfg.batch_size, shuffle=True, collate_fn=collate, generator=gen)
+    loader = DataLoader(
+        ds, batch_size=cfg.batch_size, shuffle=True, collate_fn=collate, generator=gen
+    )
 
     hist = History()
     best_state = None
