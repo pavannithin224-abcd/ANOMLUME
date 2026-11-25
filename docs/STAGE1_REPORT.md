@@ -49,3 +49,19 @@ Expected ~29 Drain3 templates across these 9 component classes.
 3. Regex for block IDs: `r"blk_-?\d+"` — deduplicate per line before assigning.
 4. Mask content (block IDs, IPs, ports, hex, long numbers) BEFORE Drain3.
 5. After Drain3, cross-check template count against published ~29; document any delta.
+
+## Step 4 — Streaming ingestion (verified on the real file, 2026-11-25)
+Code: `backend/ingestion/log_reader.py` (lazy generator, CRLF/LF/bad-byte tolerant, block-id extraction, epoch timestamps). Tests: `backend/tests/test_log_reader.py` (15 pass). Verifier: `scripts/verify_ingestion.py`.
+
+| Measure | Result |
+|---|---|
+| Lines read / parsed / malformed | 11,175,629 / 11,175,629 / **0** |
+| Throughput / time | 167,765 lines/s / 66.6 s |
+| Peak RSS | **167 MB** (streaming works; no DataFrame) |
+| Distinct blocks in log vs labels | 575,061 vs 575,061; set difference **0 both ways** |
+| Distinct blocks per line | **exactly 1 on all 11,175,629 lines** |
+| Levels | INFO 10,812,836 / WARN 362,793 |
+| Components | 9 (FSNamesystem 3.70M, PacketResponder 3.41M, DataXceiver 2.52M, FSDataset 1.41M, DataBlockScanner 120k, DataNode 7,002, DataTransfer 6,946, BlockReceiver 1,718, PendingReplicationMonitor 47) |
+| Timestamps | 2008-11-09 20:35:18 .. 2008-11-11 11:16:28 UTC; **0 out-of-order lines** (still sorted by (ts, line_no) downstream) |
+
+**Resolved risk:** the earlier "multi-block lines" concern is moot for HDFS v1: every line carries exactly one distinct block, so no line is duplicated across sequences and sequence lengths are not inflated.

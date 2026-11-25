@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import http.client
 import sys
 import urllib.request
 import zipfile
@@ -80,7 +81,10 @@ def main() -> int:
             break
         try:
             fetch(URL, zpath, EXPECTED_SIZE)
-        except Exception as exc:  # network drop: resume from the partial file
+        except (
+            OSError,
+            http.client.HTTPException,
+        ) as exc:  # network drop: resume from the partial file
             print(f"\nattempt {attempt} interrupted: {exc!r}; resuming", file=sys.stderr)
     size = zpath.stat().st_size
     if size != EXPECTED_SIZE:
