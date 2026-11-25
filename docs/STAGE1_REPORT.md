@@ -82,3 +82,20 @@ Decisions: (1) mask multi-segment file paths as `<PATH>` (variable and possibly 
 Why not just trust LogHub's 29: our templates are **finer** (rare Java-exception variants stay separate) which preserves signal; 38 on 1M lines, expect more on the full file. Mapping to LogHub's official event ids is only a cross-check, not a target.
 Sample leak check: 0 of 1,000,000 masked lines contain a digit, IP or `blk_`. Speed: ~47k lines/s with 38 distinct strings ever reaching Drain3 (memoization works); full run estimate about 4-5 minutes, not 15-40.
 Caveat: a high threshold also means a few unseen-in-train exception strings become separate events at inference; those map to UNK, which is the intended novelty signal.
+
+## Step 5b — Full Drain3 run (2026-11-25) — VERIFIED
+Code: `backend/ingestion/pipeline.py` (chunked Parquet writer, atomic .tmp renames, 8 tests), CLI `scripts/build_events.py`, independent checker `scripts/verify_events.py` (DuckDB, does not import pipeline code). 47 tests total, ruff clean.
+
+| Measure | Result |
+|---|---|
+| Time / throughput | **229 s** for 11,175,629 lines (~49k lines/s); only 54 distinct masked strings ever reached Drain3 |
+| `events.parquet` | 11,175,629 rows, 62 MB (zstd). Columns line_no, ts, block_id, event_id. 0 nulls; line_no unique 1..11,175,629 |
+| Blocks | 575,061 distinct == label set (0 difference both ways) |
+| Templates | **53** (event ids 2..54); 54 masked strings, one generalised into an existing cluster |
+| Count integrity | per-template counts in `templates.parquet` == actual counts in events (0 mismatches); sum = 11,175,629 |
+| Rare signal | `PacketResponder ... Interrupted.` = **49** lines, its own event (E27); `terminating` = 1,706,679 (E4). Matches the raw grep exactly |
+| Template growth | 38 after 1M lines -> 44 (2M) -> 46 (3M) -> 53 (9M); new ones are all rare exception variants |
+
+Outputs: `datasets/interim/events.parquet`, `datasets/interim/masked_map.parquet` (54 rows; replaying it through a fresh `LogParser.from_masked_map` reproduces identical event ids, tested), `datasets/processed/templates.parquet`. All gitignored.
+
+**Implication for the model (flag for Stage 2):** the vocabulary is long-tailed. About a dozen events occur fewer than 10 times in 11M lines (E50 occurs once). After the block-level split some of them will exist only in one split; the train-only vocabulary maps the rest to UNK. That is by design (novelty = signal) but means per-event top-k accuracy must be reported with the rare events separated out.

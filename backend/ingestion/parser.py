@@ -49,6 +49,29 @@ class LogParser:
         self._counts[eid] = self._counts.get(eid, 0) + 1
         return eid
 
+    def masked_map(self) -> list[tuple[str, int]]:
+        """Distinct masked strings with their event ids, in first-seen order.
+
+        Only these strings ever reached Drain3, so replaying them in this order through a
+        fresh parser reproduces the exact cluster state (see from_masked_map).
+        """
+        return list(self._memo.items())
+
+    @classmethod
+    def from_masked_map(cls, rows: list[tuple[str, int]], **kwargs) -> LogParser:
+        """Rebuild a parser deterministically from a saved masked_map.
+
+        Counts are not restored (they live in templates.parquet); ids must come out identical.
+        """
+        parser = cls(**kwargs)
+        for masked, expected in rows:
+            got = parser.parse(masked)
+            if got != expected:
+                raise ValueError(f"replay mismatch for {masked!r}: {got} != {expected}")
+        parser.lines = 0
+        parser._counts.clear()
+        return parser
+
     def match(self, masked: str) -> int | None:
         """Event id of an existing template matching ``masked`` (no learning), else None."""
         eid = self._memo.get(masked)
