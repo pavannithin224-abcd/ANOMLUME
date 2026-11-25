@@ -1,0 +1,26 @@
+seed: 42
+dataset:
+  name: HDFS_v1
+  raw_log: datasets/raw/HDFS.log
+  label_csv: datasets/raw/anomaly_label.csv
+  expected_lines: 11175629
+  expected_blocks: 575061
+  expected_anomalies: 16838
+paths:
+  interim: datasets/interim
+  processed: datasets/processed
+  templates: datasets/processed/templates.parquet
+  events: datasets/interim/events.parquet
+  sequences: datasets/processed/sequences.parquet
+  drain_state: datasets/interim/drain3_state.bin
+split:
+  train_frac: 0.70
+  val_frac: 0.10
+  test_frac: 0.20
+  stratify_by: label
+vocab:
+  pad_id: 0
+  unk_id: 1
+  first_event_id: 2
+duckdb:
+  memory_limit: "4GB"

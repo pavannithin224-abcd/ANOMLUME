@@ -1,0 +1,28 @@
+[project]
+name = "anomlume"
+version = "0.0.1"
+description = "Local AI log-intelligence and incident-investigation engine (Stage 1: data foundation)"
+requires-python = ">=3.12"
+dependencies = [
+    "drain3>=0.9.11",
+    "duckdb>=1.1.0",
+    "pyarrow>=17.0.0",
+    "numpy>=2.0.0",
+    "pandas>=2.2.0",
+    "scikit-learn>=1.5.0",
+    "pyyaml>=6.0.2",
+]
+
+[dependency-groups]
+dev = ["pytest>=8.3.0", "ruff>=0.7.0"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.pytest.ini_options]
+testpaths = ["backend/tests"]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["backend*"]

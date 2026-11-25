@@ -1,0 +1,14 @@
+datasets/raw/
+datasets/interim/
+datasets/processed/
+artifacts/
+*.pt
+*.ckpt
+.venv/
+__pycache__/
+*.pyc
+.env
+mlruns/
+.pytest_cache/
+.ruff_cache/
+*.duckdb
