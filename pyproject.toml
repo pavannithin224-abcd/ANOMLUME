@@ -16,6 +16,10 @@ dependencies = [
 [dependency-groups]
 dev = ["pytest>=8.3.0", "ruff>=0.7.0"]
 ml = ["torch>=2.5.0"]
+rag = [
+    "faiss-cpu>=1.8",
+    "sentence-transformers>=3.0",
+]
 
 # PyTorch CPU-only wheels: pin the CPU index so no CUDA/nvidia packages are pulled (saves GBs).
 [tool.uv.sources]
@@ -32,7 +36,9 @@ target-version = "py312"
 
 [tool.pytest.ini_options]
 testpaths = ["backend/tests"]
+markers = ["integration: requires downloaded models"]
 
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["backend*"]
+
