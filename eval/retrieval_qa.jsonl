@@ -1,0 +1,47 @@
+{"id": "q01", "question": "What does a writeBlock received exception on a DataNode mean?", "gold": [["hdfs_datanode", "writeBlock received exception"]]}
+{"id": "q02", "question": "The downstream node in the write path dropped and the transfer broke", "gold": [["hdfs_datanode", "writeBlock received exception"]]}
+{"id": "q03", "question": "How does the client write data across DataNodes?", "gold": [["hdfs_datanode", "The write pipeline"]]}
+{"id": "q04", "question": "Explain how blocks are streamed and acknowledged along the chain of nodes", "gold": [["hdfs_datanode", "The write pipeline"]]}
+{"id": "q05", "question": "What happens when a DataNode stops sending heartbeats?", "gold": [["hdfs_datanode", "Heartbeats and dead DataNodes"], ["hdfs_replication", "Under-replicated blocks and re-replication"]]}
+{"id": "q06", "question": "A storage server went silent and the master declared it gone", "gold": [["hdfs_datanode", "Heartbeats and dead DataNodes"]]}
+{"id": "q07", "question": "Can a single disk fail without taking down the whole node?", "gold": [["hdfs_datanode", "Disk failure and hot swap"]]}
+{"id": "q08", "question": "How do I replace a drive on a running DataNode without restarting it?", "gold": [["hdfs_datanode", "Disk failure and hot swap"]]}
+{"id": "q09", "question": "Connection reset by peer while receiving a block", "gold": [["hdfs_datanode", "Connection reset and EOF during transfer"]]}
+{"id": "q10", "question": "The TCP stream carrying block data was cut mid-transfer", "gold": [["hdfs_datanode", "Connection reset and EOF during transfer"]]}
+{"id": "q11", "question": "What is the default replication factor and who decides replication?", "gold": [["hdfs_replication", "Block replication factor"]]}
+{"id": "q12", "question": "How many copies of each block does the filesystem keep by default?", "gold": [["hdfs_replication", "Block replication factor"]]}
+{"id": "q13", "question": "When is a block re-replicated to other nodes?", "gold": [["hdfs_replication", "Under-replicated blocks and re-replication"]]}
+{"id": "q14", "question": "A sudden burst of copying activity started after a machine left the cluster", "gold": [["hdfs_replication", "Under-replicated blocks and re-replication"]]}
+{"id": "q15", "question": "Where are the three replicas placed across racks?", "gold": [["hdfs_replication", "Replica placement and rack awareness"]]}
+{"id": "q16", "question": "How does rack awareness influence where copies are stored?", "gold": [["hdfs_replication", "Replica placement and rack awareness"]]}
+{"id": "q17", "question": "What happens to extra copies when I lower a file's replication?", "gold": [["hdfs_replication", "Decrease replication factor"]]}
+{"id": "q18", "question": "Why did free space not appear immediately after reducing replicas?", "gold": [["hdfs_replication", "Decrease replication factor"]]}
+{"id": "q19", "question": "Why is replication paused right after the NameNode starts?", "gold": [["hdfs_replication", "Safemode and replication"], ["hdfs_namenode", "Safemode on startup"]]}
+{"id": "q20", "question": "The cluster will not accept writes while it is in maintenance mode", "gold": [["hdfs_namenode", "Safemode on startup"], ["hdfs_replication", "Safemode and replication"]]}
+{"id": "q21", "question": "How are operations on one block grouped together in the logs?", "gold": [["hdfs_blocks", "Blocks and block IDs"]]}
+{"id": "q22", "question": "What identifies a block and how big is it by default?", "gold": [["hdfs_blocks", "Blocks and block IDs"]]}
+{"id": "q23", "question": "What is addStoredBlock and the block report?", "gold": [["hdfs_blocks", "Block reports and addStoredBlock"]]}
+{"id": "q24", "question": "How does the master learn which replicas each node holds?", "gold": [["hdfs_blocks", "Block reports and addStoredBlock"]]}
+{"id": "q25", "question": "How does HDFS detect a corrupted replica on read?", "gold": [["hdfs_blocks", "Corrupt replicas and data integrity"]]}
+{"id": "q26", "question": "Checksums are failing and a bad copy was reported", "gold": [["hdfs_blocks", "Corrupt replicas and data integrity"]]}
+{"id": "q27", "question": "How are deleted blocks actually removed from DataNodes?", "gold": [["hdfs_blocks", "Invalidation and block deletion"]]}
+{"id": "q28", "question": "The master told a node to drop a replica on its next heartbeat", "gold": [["hdfs_blocks", "Invalidation and block deletion"]]}
+{"id": "q29", "question": "What does a missing block mean and how do I check filesystem health?", "gold": [["hdfs_blocks", "Missing blocks and fsck"]]}
+{"id": "q30", "question": "Files are unreadable and fsck lists blocks with no live replica", "gold": [["hdfs_blocks", "Missing blocks and fsck"]]}
+{"id": "q31", "question": "What is the NameNode responsible for?", "gold": [["hdfs_namenode", "NameNode responsibilities"]]}
+{"id": "q32", "question": "Which server maps blocks to DataNodes and manages the namespace?", "gold": [["hdfs_namenode", "NameNode responsibilities"]]}
+{"id": "q33", "question": "What are the EditLog and FsImage?", "gold": [["hdfs_namenode", "The file system namespace and metadata persistence"]]}
+{"id": "q34", "question": "How is the filesystem metadata persisted and protected from loss?", "gold": [["hdfs_namenode", "The file system namespace and metadata persistence"]]}
+{"id": "q35", "question": "Why is the cluster stuck in safemode on startup?", "gold": [["hdfs_namenode", "Safemode on startup"]]}
+{"id": "q36", "question": "What does the Secondary NameNode do?", "gold": [["hdfs_namenode", "Secondary NameNode and checkpointing"]]}
+{"id": "q37", "question": "The edit log keeps growing and restarts are getting slower", "gold": [["hdfs_namenode", "Secondary NameNode and checkpointing"]]}
+{"id": "q38", "question": "How does a client authenticate to the NameNode with a token?", "gold": [["hdfs_namenode", "Delegation tokens and access"]]}
+{"id": "q39", "question": "A client got NotReplicatedYetException when closing a file", "gold": [["hdfs_errors", "NotReplicatedYetException / could not complete file"]]}
+{"id": "q40", "question": "The write could not complete because the last block had too few copies", "gold": [["hdfs_errors", "NotReplicatedYetException / could not complete file"]]}
+{"id": "q41", "question": "The reader could not obtain the block from any DataNode", "gold": [["hdfs_errors", "Could not obtain block / BlockMissingException"]]}
+{"id": "q42", "question": "BlockMissingException on the read path", "gold": [["hdfs_errors", "Could not obtain block / BlockMissingException"]]}
+{"id": "q43", "question": "PacketResponder terminating and Interrupted messages on a DataNode", "gold": [["hdfs_errors", "Interrupted and PacketResponder termination"]]}
+{"id": "q44", "question": "Slow BlockReceiver warnings about writing packets to the mirror", "gold": [["hdfs_errors", "Slow BlockReceiver / slow writes"]]}
+{"id": "q45", "question": "A node is saturated and packet forwarding is lagging", "gold": [["hdfs_errors", "Slow BlockReceiver / slow writes"]]}
+{"id": "q46", "question": "Exception in receiveBlock caused a partial replica to be abandoned", "gold": [["hdfs_errors", "Exception in receiveBlock / replica abandoned"]]}
+{"id": "q47", "question": "Why look at the whole event sequence instead of a single error keyword?", "gold": [["hdfs_errors", "Reading the sequence, not the keyword"]]}
