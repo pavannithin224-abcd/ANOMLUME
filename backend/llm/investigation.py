@@ -27,26 +27,17 @@ class ChatClient(Protocol):
 
 
 class OllamaClient:
-    def __init__(
-        self,
-        model: str = "qwen2.5:1.5b-instruct",
-        host: str = "http://localhost:11434",
-        timeout: float = 120.0,
-    ) -> None:
+    def __init__(self, model: str = "qwen2.5:1.5b-instruct", host: str = "http://localhost:11434",
+                 timeout: float = 120.0) -> None:
         self.model = model
         self.host = host.rstrip("/")
         self.timeout = timeout
 
     def chat(self, messages: list[dict]) -> str:
-        payload = json.dumps(
-            {
-                "model": self.model,
-                "messages": messages,
-                "stream": False,
-                "format": "json",
-                "options": {"temperature": 0.0, "seed": 42},
-            }
-        ).encode()
+        payload = json.dumps({
+            "model": self.model, "messages": messages, "stream": False,
+            "format": "json", "options": {"temperature": 0.0, "seed": 42},
+        }).encode()
         req = urllib.request.Request(
             f"{self.host}/api/chat", data=payload, headers={"Content-Type": "application/json"}
         )
@@ -56,6 +47,25 @@ class OllamaClient:
         except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
             raise OllamaUnavailable(str(e)) from e
         return body.get("message", {}).get("content", "")
+
+
+class LlamaCppClient:
+    """In-process llama.cpp client over a local GGUF file (no server, no extra runtime)."""
+
+    def __init__(self, model_path: str, n_ctx: int = 4096, seed: int = 42,
+                 n_threads: int | None = None) -> None:
+        from llama_cpp import Llama  # lazy, optional dependency
+
+        self._llm = Llama(
+            model_path=model_path, n_ctx=n_ctx, seed=seed, n_threads=n_threads, verbose=False
+        )
+
+    def chat(self, messages: list[dict]) -> str:
+        out = self._llm.create_chat_completion(
+            messages=messages, temperature=0.0, seed=42,
+            response_format={"type": "json_object"},
+        )
+        return out["choices"][0]["message"]["content"]
 
 
 def parse_answer(raw: str) -> Answer:
@@ -70,8 +80,7 @@ def parse_answer(raw: str) -> Answer:
             continue
         cits = [
             Citation(str(x.get("chunk_id", "")), str(x.get("quote", "")))
-            for x in c.get("citations", [])
-            if isinstance(x, dict)
+            for x in c.get("citations", []) if isinstance(x, dict)
         ]
         claims.append(Claim(str(c.get("text", "")), cits))
     return Answer(claims=claims)
