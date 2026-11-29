@@ -81,6 +81,47 @@ def test_investigate_empty_claims_abstains():
     assert v.abstained
 
 
+class CountingClient:
+    def __init__(self):
+        self.calls = 0
+
+    def chat(self, messages):
+        self.calls += 1
+        return json.dumps({"claims": []})
+
+
+def test_relevance_gate_abstains_without_calling_model():
+    from dataclasses import replace
+
+    b = replace(bundle(), top_relevance=0.60)  # below 0.71 -> off-domain
+    client = CountingClient()
+    v = investigate(b, client, min_relevance=0.71)
+    assert v.abstained and client.calls == 0  # gated before the LLM
+
+
+def test_relevance_gate_passes_when_relevant():
+    from dataclasses import replace
+
+    payload = json.dumps(
+        {
+            "claims": [
+                {
+                    "text": "The mirror DataNode connection was lost.",
+                    "citations": [
+                        {
+                            "chunk_id": "c1",
+                            "quote": "the connection to the mirror DataNode in the write pipeline was lost",
+                        }
+                    ],
+                }
+            ]
+        }
+    )
+    b = replace(bundle(), top_relevance=0.82)  # above threshold
+    v = investigate(b, FakeClient(payload), min_relevance=0.71)
+    assert not v.abstained and v.claims[0].supported
+
+
 def test_parse_answer_handles_garbage():
     assert parse_answer("not json at all").claims == []
     assert parse_answer('{"claims": "wrong type"}').claims == []

@@ -22,6 +22,7 @@ class EvidenceBundle:
     incident: str
     passages: list[Passage]
     detector_evidence: dict = field(default_factory=dict)
+    top_relevance: float | None = None  # max passage similarity; drives the pre-LLM relevance gate
 
     def retrieved_map(self) -> dict[str, str]:
         """chunk_id -> passage text, the whitelist of citable sources."""
