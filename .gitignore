@@ -12,3 +12,9 @@ mlruns/
 .pytest_cache/
 .ruff_cache/
 *.duckdb
+
+# Phase 4 desktop app (source synced from Windows working copy; build outputs ignored)
+desktop/node_modules/
+desktop/dist/
+desktop/src-tauri/target/
+desktop/src-tauri/gen/
