@@ -28,6 +28,9 @@ MIN_RELEVANCE = 0.71
 class RealServices:
     def __init__(self, enable_llm: bool = True) -> None:
         self.enable_llm = enable_llm
+        from backend.api.jobstore import JobStore
+
+        self._store = JobStore(ROOT / "artifacts/jobs.sqlite")
 
     # ---- health (no heavy load) ----
     def health(self) -> dict:
@@ -98,6 +101,18 @@ class RealServices:
         from backend.llm.investigation import LlamaCppClient
 
         return LlamaCppClient(str(GGUF), n_threads=4)
+
+    @cached_property
+    def _parser(self):
+        from backend.ingestion.inference import load_frozen_parser
+
+        return load_frozen_parser()
+
+    @cached_property
+    def _vocab_map(self):
+        from backend.ingestion.inference import load_vocab
+
+        return load_vocab()  # (event_id->token_id, unk_id)
 
     # ---- endpoints ----
     def detect(self, event_ids: list[int], block_id: str | None = None) -> dict:
@@ -181,3 +196,59 @@ class RealServices:
             ],
             "passages": passages,
         }
+
+    # ---- desktop workflow (file -> incidents) ----
+    def ingest(self, path: str) -> dict:
+        from backend.ingestion.inference import ingest_file
+
+        emap, unk = self._vocab_map
+        blocks = ingest_file(path, self._parser, emap, unk)
+        if not blocks:
+            return {"job_id": None, "n_blocks": 0, "n_lines": 0, "error": "no HDFS blocks found"}
+        return self._store.create_job(path, blocks)
+
+    def analyze(self, job_id: str) -> dict:
+        from backend.models.detector import sequence_scores
+
+        blocks = self._store.iter_blocks(job_id)
+        if not blocks:
+            return {
+                "job_id": job_id,
+                "n_incidents": 0,
+                "threshold": self._tau,
+                "error": "unknown job",
+            }
+        scores = sequence_scores(self._model, [b["token_ids"] for b in blocks], self._vocab_size)
+        tau = self._tau
+        incidents = []
+        for b, s in zip(blocks, scores):
+            if s["max_nll"] >= tau:
+                incidents.append(
+                    {
+                        "block_id": b["block_id"],
+                        "score": s["max_nll"],
+                        "n_events": s["n"],
+                        "per_event": [
+                            {
+                                "position": i,
+                                "event_id": b["event_ids"][i] if i < len(b["event_ids"]) else None,
+                                "nll": nll,
+                                "topk": tk,
+                            }
+                            for i, (nll, tk) in enumerate(zip(s["event_nll"], s["topk"]))
+                        ],
+                    }
+                )
+        self._store.set_incidents(job_id, tau, incidents)
+        return {
+            "job_id": job_id,
+            "n_incidents": len(incidents),
+            "n_blocks": len(blocks),
+            "threshold": tau,
+        }
+
+    def list_incidents(self, job_id: str) -> list[dict]:
+        return self._store.list_incidents(job_id)
+
+    def get_incident(self, job_id: str, block_id: str) -> dict | None:
+        return self._store.get_incident(job_id, block_id)
