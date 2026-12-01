@@ -1,0 +1,92 @@
+// Typed client for the ANOMLUME local backend (FastAPI over localhost).
+// In dev the backend runs in WSL, reachable from the Windows webview at 127.0.0.1:8000.
+// Uses the Tauri HTTP plugin (routes through Rust) to bypass webview CORS/CSP/mixed-content limits.
+
+import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
+
+const BASE = "http://127.0.0.1:8000";
+
+async function req<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await tauriFetch(BASE + path, {
+    ...init,
+    headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
+  });
+  if (!res.ok) throw new Error(`${path} -> ${res.status} ${res.statusText}`);
+  return res.json() as Promise<T>;
+}
+
+export interface Health {
+  status: string;
+  detector: boolean;
+  retrieval: boolean;
+  llm: boolean;
+}
+
+export interface IngestResult {
+  job_id: string | null;
+  n_blocks: number;
+  n_lines: number;
+  error?: string;
+}
+
+export interface AnalyzeResult {
+  job_id: string;
+  n_incidents: number;
+  n_blocks?: number;
+  threshold: number;
+  error?: string;
+}
+
+export interface IncidentSummary {
+  block_id: string;
+  score: number;
+  n_events: number;
+}
+
+export interface PerEvent {
+  position: number;
+  event_id: number | null;
+  nll: number;
+  topk: number[];
+}
+
+export interface IncidentDetail {
+  block_id: string;
+  score: number;
+  n_events: number;
+  per_event: PerEvent[];
+}
+
+export interface Claim {
+  text: string;
+  supported: boolean;
+  citations: { chunk_id: string; quote: string }[];
+}
+
+export interface Investigation {
+  abstained: boolean;
+  reason: string | null;
+  top_relevance?: number;
+  rejected_citations: number;
+  claims: Claim[];
+  passages?: { chunk_id: string; doc_id: string; section: string }[];
+}
+
+export const api = {
+  health: () => req<Health>("/health"),
+  ingest: (path: string) =>
+    req<IngestResult>("/ingest", { method: "POST", body: JSON.stringify({ path }) }),
+  analyze: (job_id: string) =>
+    req<AnalyzeResult>("/analyze", { method: "POST", body: JSON.stringify({ job_id }) }),
+  incidents: (job_id: string) =>
+    req<{ incidents: IncidentSummary[] }>(`/incidents?job_id=${encodeURIComponent(job_id)}`),
+  incident: (job_id: string, block_id: string) =>
+    req<IncidentDetail>(
+      `/incidents/${encodeURIComponent(block_id)}?job_id=${encodeURIComponent(job_id)}`,
+    ),
+  investigate: (incident: string, query: string) =>
+    req<Investigation>("/investigate", {
+      method: "POST",
+      body: JSON.stringify({ incident, query }),
+    }),
+};

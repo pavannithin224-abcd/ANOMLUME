@@ -50,6 +50,13 @@ class Services(Protocol):
 
 def create_app(services: Services) -> FastAPI:
     app = FastAPI(title="ANOMLUME backend", version="0.1.0")
+    # Local desktop app: the Tauri webview (tauri://localhost / http://tauri.localhost) and the vite
+    # dev server are cross-origin to this 127.0.0.1 backend. Backend binds locally only, so allow all.
+    from fastapi.middleware.cors import CORSMiddleware
+
+    app.add_middleware(
+        CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"]
+    )
     app.state.services = services
 
     @app.get("/health")
@@ -88,3 +95,10 @@ def create_app(services: Services) -> FastAPI:
         return found
 
     return app
+
+
+def default_app() -> FastAPI:
+    """No-arg factory for `uvicorn backend.api.app:default_app --factory` (dev server)."""
+    from backend.api.services import RealServices
+
+    return create_app(RealServices())
