@@ -1,13 +1,11 @@
 // Typed client for the ANOMLUME local backend (FastAPI over localhost).
-// In dev the backend runs in WSL, reachable from the Windows webview at 127.0.0.1:8000.
-// Uses the Tauri HTTP plugin (routes through Rust) to bypass webview CORS/CSP/mixed-content limits.
-
-import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
+// Plain fetch; the backend enables CORS so this works both in a normal browser (dev at :1420)
+// and inside the Tauri webview.
 
 const BASE = "http://127.0.0.1:8000";
 
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await tauriFetch(BASE + path, {
+  const res = await fetch(BASE + path, {
     ...init,
     headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
   });
