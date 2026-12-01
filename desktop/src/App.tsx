@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   api,
   type Health,
@@ -7,21 +7,162 @@ import {
   type Investigation,
 } from "./api";
 
-function Dot({ ok }: { ok: boolean }) {
+/* ---------- Λ-peak logo ---------- */
+function Logo({ size = 26 }: { size?: number }) {
   return (
-    <span className={`inline-block h-2 w-2 rounded-full ${ok ? "bg-emerald-400" : "bg-rose-500"}`} />
+    <svg className="logo" width={size} height={size} viewBox="0 0 40 40">
+      <polyline
+        points="6,28 13,28 20,10 27,28 34,28"
+        fill="none"
+        stroke="#00d992"
+        strokeWidth="2.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <circle cx="20" cy="10" r="2.6" fill="#00d992" />
+    </svg>
   );
 }
 
+/* ---------- nav icons ---------- */
+const ICONS: Record<string, React.ReactNode> = {
+  command: (
+    <svg viewBox="0 0 24 24">
+      <rect x="3" y="3" width="7" height="7" rx="1" />
+      <rect x="14" y="3" width="7" height="7" rx="1" />
+      <rect x="3" y="14" width="7" height="7" rx="1" />
+      <rect x="14" y="14" width="7" height="7" rx="1" />
+    </svg>
+  ),
+  logs: (
+    <svg viewBox="0 0 24 24">
+      <line x1="8" y1="6" x2="21" y2="6" /><line x1="8" y1="12" x2="21" y2="12" />
+      <line x1="8" y1="18" x2="21" y2="18" /><line x1="3" y1="6" x2="3.01" y2="6" />
+      <line x1="3" y1="12" x2="3.01" y2="12" /><line x1="3" y1="18" x2="3.01" y2="18" />
+    </svg>
+  ),
+  incidents: (
+    <svg viewBox="0 0 24 24">
+      <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+      <line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" />
+    </svg>
+  ),
+  model: (
+    <svg viewBox="0 0 24 24">
+      <rect x="4" y="4" width="16" height="16" rx="2" />
+      <path d="M9 2v2M15 2v2M9 20v2M15 20v2M2 9h2M2 15h2M20 9h2M20 15h2" />
+      <rect x="9" y="9" width="6" height="6" rx="1" />
+    </svg>
+  ),
+  kb: (
+    <svg viewBox="0 0 24 24">
+      <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+      <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+    </svg>
+  ),
+};
+
+function NavItem({
+  icon, label, active, disabled, onClick,
+}: { icon: React.ReactNode; label: string; active?: boolean; disabled?: boolean; onClick?: () => void }) {
+  return (
+    <button className={`nav${active ? " on" : ""}`} disabled={disabled} onClick={onClick} title={label}>
+      <span className="ic">{icon}</span>
+      <span className="lab">{label}</span>
+    </button>
+  );
+}
+
+/* ---------- PULSE run signal ---------- */
+function Signal({ incidents, threshold }: { incidents: IncidentSummary[]; threshold: number }) {
+  const ref = useRef<HTMLCanvasElement | null>(null);
+  useEffect(() => {
+    const c = ref.current;
+    if (!c) return;
+    const draw = () => {
+      const dpr = window.devicePixelRatio || 1;
+      const w = c.clientWidth, h = 140;
+      c.width = w * dpr; c.height = h * dpr;
+      const x = c.getContext("2d"); if (!x) return;
+      x.setTransform(dpr, 0, 0, dpr, 0, 0);
+      x.clearRect(0, 0, w, h);
+      x.strokeStyle = "#141417"; x.lineWidth = 1;
+      for (let i = 1; i < 5; i++) { x.beginPath(); x.moveTo((i * w) / 5, 0); x.lineTo((i * w) / 5, h); x.stroke(); }
+      const base = h - 22;
+      x.strokeStyle = "#26261f"; x.beginPath(); x.moveTo(0, base); x.lineTo(w, base); x.stroke();
+      if (!incidents.length) {
+        x.fillStyle = "#55555f"; x.font = "11px 'JetBrains Mono',monospace";
+        x.fillText("no run analyzed yet — import a log to see the PULSE signal", 16, base - 40);
+        return;
+      }
+      const N = Math.min(incidents.length, 260);
+      const step = incidents.length / N;
+      const maxScore = Math.max(...incidents.map((i) => i.score), threshold * 1.4 || 1);
+      for (let k = 0; k < N; k++) {
+        const inc = incidents[Math.floor(k * step)];
+        const px = (k / (N - 1 || 1)) * (w - 8) + 4;
+        const frac = Math.min(inc.score / maxScore, 1);
+        const top = base - (10 + frac * (base - 16));
+        const col = frac > 0.8 ? "#fb565b" : frac > 0.5 ? "#ffba00" : "#00d992";
+        x.strokeStyle = col; x.lineWidth = frac > 0.8 ? 2 : 1.3; x.globalAlpha = frac > 0.8 ? 1 : 0.82;
+        x.beginPath(); x.moveTo(px, base); x.lineTo(px, top); x.stroke();
+        if (frac > 0.8) {
+          x.fillStyle = col; x.globalAlpha = 0.95; x.beginPath(); x.arc(px, top, 2.2, 0, 7); x.fill();
+          x.globalAlpha = 0.22; x.beginPath(); x.arc(px, top, 6, 0, 7); x.fill();
+        }
+        x.globalAlpha = 1;
+      }
+    };
+    draw();
+    window.addEventListener("resize", draw);
+    return () => window.removeEventListener("resize", draw);
+  }, [incidents, threshold]);
+  return <canvas ref={ref} height={140} />;
+}
+
+/* ---------- reader (per-event normal/anomaly) ---------- */
+function Reader({ detail }: { detail: IncidentDetail }) {
+  const evs = [...detail.per_event].sort((a, b) => a.position - b.position);
+  const maxNll = Math.max(...evs.map((e) => e.nll));
+  const peakPos = evs.find((e) => e.nll === maxNll)?.position;
+  return (
+    <div className="reader">
+      {evs.map((e) => {
+        const bad = e.position === peakPos;
+        const expected = e.topk && e.topk.length ? e.topk[0] : null;
+        return (
+          <div className={`lrow ${bad ? "bad" : "ok"}`} key={e.position}>
+            <span className="mk">{bad ? "!" : "✓"}</span>
+            <span className="evc">E{e.event_id ?? "?"}</span>
+            <span className="muted" style={{ fontSize: 10 }}>step {e.position + 1}</span>
+            <span className="nll">NLL {e.nll.toFixed(2)}</span>
+            {bad && (
+              <div className="callout">
+                ▲ most surprising step — PULSE expected{" "}
+                <b>E{expected ?? "?"}</b> but got <b>E{e.event_id ?? "?"}</b> (NLL {e.nll.toFixed(2)})
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+const DEFAULT_PATH = "/home/pavan/Projects/ANOMLUME/datasets/raw/HDFS.log";
+
 export default function App() {
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem("anom.collapsed") === "1");
   const [health, setHealth] = useState<Health | null>(null);
-  const [path, setPath] = useState("/home/pavan/Projects/ANOMLUME/datasets/raw/HDFS.log");
+  const [path, setPath] = useState(DEFAULT_PATH);
   const [jobId, setJobId] = useState<string | null>(null);
-  const [status, setStatus] = useState<string>("");
+  const [status, setStatus] = useState("");
+  const [busy, setBusy] = useState(false);
   const [incidents, setIncidents] = useState<IncidentSummary[]>([]);
+  const [stats, setStats] = useState<{ blocks: number; incidents: number; threshold: number } | null>(null);
+  const [sel, setSel] = useState<string | null>(null);
   const [detail, setDetail] = useState<IncidentDetail | null>(null);
   const [inv, setInv] = useState<Investigation | null>(null);
-  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     const tick = () => api.health().then(setHealth).catch(() => setHealth(null));
@@ -29,182 +170,200 @@ export default function App() {
     const id = setInterval(tick, 5000);
     return () => clearInterval(id);
   }, []);
+  useEffect(() => { localStorage.setItem("anom.collapsed", collapsed ? "1" : "0"); }, [collapsed]);
 
-  async function run<T>(label: string, fn: () => Promise<T>): Promise<T | undefined> {
-    setBusy(true);
-    setStatus(label + "…");
+  async function ingestAndAnalyze() {
+    setBusy(true); setIncidents([]); setDetail(null); setInv(null); setSel(null); setStats(null);
     try {
-      const r = await fn();
-      setStatus(label + " ✓");
-      return r;
+      setStatus("Ingesting & parsing the log…");
+      const ing = await api.ingest(path);
+      if (!ing?.job_id) { setStatus(`Ingest failed: ${ing?.error ?? "no job id"}`); return; }
+      setJobId(ing.job_id);
+      setStatus(`Analyzing ${ing.n_blocks.toLocaleString()} blocks with PULSE…`);
+      const an = await api.analyze(ing.job_id);
+      setStatus("Loading incidents…");
+      const list = await api.incidents(ing.job_id);
+      setIncidents(list?.incidents ?? []);
+      setStats({ blocks: an.n_blocks ?? ing.n_blocks, incidents: an.n_incidents, threshold: an.threshold });
+      setStatus("");
     } catch (e) {
-      setStatus(`${label} failed: ${e}`);
+      setStatus(`Error: ${e}`);
     } finally {
       setBusy(false);
     }
   }
 
-  async function ingestAndAnalyze() {
-    const ing = await run("Ingesting", () => api.ingest(path));
-    if (!ing?.job_id) return;
-    setJobId(ing.job_id);
-    const an = await run(`Analyzing ${ing.n_blocks} blocks`, () => api.analyze(ing.job_id!));
-    if (!an) return;
-    const list = await run("Loading incidents", () => api.incidents(ing.job_id!));
-    setIncidents(list?.incidents ?? []);
-    setStatus(
-      `${an.n_incidents} incidents / ${an.n_blocks} blocks (threshold ${an.threshold.toFixed(2)})`,
-    );
-  }
-
   async function openIncident(s: IncidentSummary) {
     if (!jobId) return;
-    setInv(null);
-    const d = await run(`Incident ${s.block_id}`, () => api.incident(jobId, s.block_id));
-    setDetail(d ?? null);
-    const i = await run("Investigating", () =>
-      api.investigate(
-        `Block ${s.block_id} flagged anomalous (score ${s.score.toFixed(1)}).`,
-        "anomalous block event sequence investigation",
-      ),
-    );
-    setInv(i ?? null);
+    setSel(s.block_id); setInv(null); setDetail(null);
+    try {
+      const d = await api.incident(jobId, s.block_id);
+      setDetail(d);
+      const i = await api.investigate(
+        `Block ${s.block_id} flagged anomalous by PULSE (score ${s.score.toFixed(1)}).`,
+        "anomalous block event sequence root cause",
+      );
+      setInv(i);
+    } catch (e) {
+      setStatus(`Investigation error: ${e}`);
+    }
   }
 
+  const rate = stats && stats.blocks ? ((stats.incidents / stats.blocks) * 100).toFixed(2) : null;
+
   return (
-    <div className="min-h-screen bg-neutral-950 text-neutral-200 font-sans">
-      <header className="flex items-center justify-between border-b border-neutral-800 px-6 py-3">
-        <div className="flex items-center gap-3">
-          <span className="text-lg font-semibold tracking-tight text-neutral-100">ANOMLUME</span>
-          <span className="text-xs text-neutral-500">Local Log Intelligence</span>
+    <div className={`app${collapsed ? " collapsed" : ""}`}>
+      {/* RAIL */}
+      <aside className="side">
+        <div className="brand">
+          <Logo />
+          <span className="wd">ANOM<span className="lit">LUME</span></span>
         </div>
-        <div className="flex items-center gap-4 text-xs text-neutral-400">
-          {health ? (
-            <>
-              <span className="flex items-center gap-1"><Dot ok={health.detector} /> detector</span>
-              <span className="flex items-center gap-1"><Dot ok={health.retrieval} /> retrieval</span>
-              <span className="flex items-center gap-1"><Dot ok={health.llm} /> llm</span>
-            </>
-          ) : (
-            <span className="flex items-center gap-1"><Dot ok={false} /> backend offline</span>
-          )}
+        <div className="navsec">Workspace</div>
+        <nav>
+          <NavItem icon={ICONS.command} label="Command Center" active />
+          <NavItem icon={ICONS.logs} label="Log Explorer" disabled />
+          <NavItem icon={ICONS.incidents} label="Incidents" disabled />
+        </nav>
+        <div className="navsec">Models</div>
+        <nav>
+          <NavItem icon={ICONS.model} label="Model Lab" disabled />
+          <NavItem icon={ICONS.kb} label="Knowledge Base" disabled />
+        </nav>
+        <div className="foot">
+          <div className="fitem"><span className="d">PULSE</span> · LSTM h64_l2<br /><span className="sub">detector · trained</span></div>
+          <div className="fitem" style={{ marginTop: 8 }}><span className="d">Grounded Investigator</span><br /><span className="sub">Qwen2.5-1.5B · local</span></div>
         </div>
-      </header>
+      </aside>
 
-      <main className="grid grid-cols-[360px_1fr]">
-        <section className="border-r border-neutral-800 p-5">
-          <h2 className="mb-2 text-sm font-medium text-neutral-300">Import log</h2>
-          <input
-            value={path}
-            onChange={(e) => setPath(e.target.value)}
-            className="w-full rounded border border-neutral-700 bg-neutral-900 px-2 py-1.5 text-xs text-neutral-200 outline-none focus:border-neutral-500"
-          />
-          <button
-            onClick={ingestAndAnalyze}
-            disabled={busy}
-            className="mt-3 w-full rounded bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-500 disabled:opacity-50"
-          >
-            Ingest &amp; Analyze
+      {/* MAIN */}
+      <div className="main">
+        <div className="top">
+          <button className="burger" onClick={() => setCollapsed((v) => !v)} title="Toggle sidebar">
+            <svg viewBox="0 0 24 24"><line x1="3" y1="6" x2="21" y2="6" /><line x1="3" y1="12" x2="21" y2="12" /><line x1="3" y1="18" x2="21" y2="18" /></svg>
           </button>
-          <p className="mt-2 min-h-4 text-xs text-neutral-500">{status}</p>
-
-          <h2 className="mb-2 mt-5 text-sm font-medium text-neutral-300">
-            Incidents {incidents.length ? `(${incidents.length})` : ""}
-          </h2>
-          <div className="max-h-[60vh] space-y-1 overflow-auto">
-            {incidents.map((s) => (
-              <button
-                key={s.block_id}
-                onClick={() => openIncident(s)}
-                className={`w-full rounded border px-2 py-1.5 text-left text-xs ${
-                  detail?.block_id === s.block_id
-                    ? "border-emerald-600 bg-neutral-900"
-                    : "border-neutral-800 hover:border-neutral-600"
-                }`}
-              >
-                <div className="flex justify-between">
-                  <span className="truncate font-mono text-neutral-300">{s.block_id}</span>
-                  <span className="ml-2 text-amber-400">{s.score.toFixed(1)}</span>
-                </div>
-                <span className="text-neutral-500">{s.n_events} events</span>
-              </button>
-            ))}
+          <span className="ti">Command Center</span>
+          <span className="mono">{jobId ? `job ${jobId.slice(0, 6)}` : "no job"}{stats ? ` · ${stats.blocks.toLocaleString()} blocks` : ""}</span>
+          <div className="health">
+            <span className="p"><span className={`dot${health?.detector ? " ok" : ""}`} />PULSE</span>
+            <span className="p"><span className={`dot${health?.retrieval ? " ok" : ""}`} />retrieval</span>
+            <span className="p"><span className={`dot${health?.llm ? " ok" : ""}`} />investigator</span>
           </div>
-        </section>
+        </div>
 
-        <section className="p-5">
-          {!detail ? (
-            <p className="text-sm text-neutral-500">Select an incident to investigate.</p>
-          ) : (
-            <div className="space-y-5">
-              <div>
-                <h2 className="font-mono text-sm text-neutral-100">{detail.block_id}</h2>
-                <p className="text-xs text-neutral-500">
-                  anomaly score {detail.score.toFixed(2)} · {detail.n_events} events
-                </p>
-              </div>
-
-              <div>
-                <h3 className="mb-1 text-xs font-medium uppercase tracking-wide text-neutral-400">
-                  Per-event surprise (NLL)
-                </h3>
-                <div className="flex flex-wrap gap-1">
-                  {detail.per_event.map((e) => {
-                    const hot = Math.min(e.nll / 15, 1);
-                    return (
-                      <div
-                        key={e.position}
-                        title={`event ${e.event_id} · NLL ${e.nll.toFixed(2)}`}
-                        className="flex h-9 w-9 items-center justify-center rounded font-mono text-[10px]"
-                        style={{
-                          backgroundColor: `rgba(244,63,94,${hot})`,
-                          border: "1px solid rgb(38,38,38)",
-                        }}
-                      >
-                        {e.event_id ?? "?"}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div>
-                <h3 className="mb-1 text-xs font-medium uppercase tracking-wide text-neutral-400">
-                  AI investigation (evidence-grounded)
-                </h3>
-                {!inv ? (
-                  <p className="text-xs text-neutral-500">investigating…</p>
-                ) : inv.abstained ? (
-                  <p className="rounded border border-amber-800 bg-amber-950/40 px-3 py-2 text-xs text-amber-300">
-                    Abstained ({inv.reason}). No grounded explanation — the system refuses to guess.
-                  </p>
-                ) : (
-                  <div className="space-y-2">
-                    {inv.claims.map((c, i) => (
-                      <div key={i} className="rounded border border-neutral-800 bg-neutral-900 p-3">
-                        <p className="text-sm text-neutral-200">{c.text}</p>
-                        {c.citations.map((ci, j) => (
-                          <p
-                            key={j}
-                            className="mt-1 border-l-2 border-emerald-700 pl-2 text-xs text-neutral-400"
-                          >
-                            “{ci.quote}” <span className="text-neutral-600">[{ci.chunk_id}]</span>
-                          </p>
-                        ))}
-                      </div>
-                    ))}
-                    {inv.rejected_citations > 0 && (
-                      <p className="text-xs text-neutral-600">
-                        {inv.rejected_citations} unverifiable citation(s) rejected by the verifier.
-                      </p>
-                    )}
-                  </div>
-                )}
-              </div>
+        <div className="content">
+          {/* import */}
+          <div className="import">
+            <span className="tag">Import</span>
+            <input className="path" value={path} onChange={(e) => setPath(e.target.value)} spellCheck={false} />
+            <button className="btn go" onClick={ingestAndAnalyze} disabled={busy}>Ingest &amp; Analyze</button>
+          </div>
+          {(busy || status) && (
+            <div className="prog">
+              <div className="lab"><span>{status || "Working…"}</span><span>{busy ? "running" : ""}</span></div>
+              <div className="track"><div className={`fill${busy ? " indet" : ""}`} style={busy ? undefined : { width: "100%" }} /></div>
             </div>
           )}
-        </section>
-      </main>
+
+          {/* signal hero */}
+          <div className="signal">
+            <div className="sh">
+              <div className="t">Run signal <span>PULSE anomaly score — each spike is a flagged block</span></div>
+              <div className="stats">
+                <span><b>{stats ? stats.blocks.toLocaleString() : "—"}</b> blocks</span>
+                <span><b className="amb">{stats ? stats.incidents.toLocaleString() : "—"}</b> incidents</span>
+                <span><b className="ac">{rate ? `${rate}%` : "—"}</b> rate</span>
+                <span>thr <b>{stats ? stats.threshold.toFixed(2) : "—"}</b></span>
+              </div>
+            </div>
+            <Signal incidents={incidents} threshold={stats?.threshold ?? 0} />
+            <div className="axis"><span>first</span><span /><span>incidents (by score)</span><span /><span>last</span></div>
+          </div>
+
+          {/* master-detail */}
+          <div className="md">
+            <div className="box">
+              <h2>Top incidents <span>by PULSE score</span></h2>
+              {incidents.length ? (
+                <div className="tablewrap">
+                  <table>
+                    <thead><tr><th>Block</th><th>Score</th><th>Ev</th></tr></thead>
+                    <tbody>
+                      {incidents.slice(0, 500).map((s) => {
+                        const frac = stats ? Math.min(s.score / (stats.threshold * 2.2 || 15), 1) : 0.5;
+                        const col = frac > 0.8 ? "#fb565b" : "#ffba00";
+                        return (
+                          <tr key={s.block_id} className={sel === s.block_id ? "sel" : ""} onClick={() => openIncident(s)}>
+                            <td className="bid">{s.block_id.length > 18 ? s.block_id.slice(0, 17) + "…" : s.block_id}</td>
+                            <td><span className="bar" style={{ width: 16 + frac * 28, background: col }} /><span className="score">{s.score.toFixed(1)}</span></td>
+                            <td>{s.n_events}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <div className="empty">No incidents yet. Import a log and click <b>Ingest &amp; Analyze</b>.</div>
+              )}
+            </div>
+
+            <div className="box">
+              <h2>Grounded Investigator <span>evidence-grounded · cite-or-abstain</span></h2>
+              {!detail ? (
+                <div className="empty">Select an incident to investigate.</div>
+              ) : (
+                <div className="inv">
+                  <div className="verdict">
+                    <div className="vico">!</div>
+                    <div>
+                      <div className="vt">Anomaly — the normal pattern broke</div>
+                      <div className="vs">
+                        PULSE flagged an unexpected step in this block.{" "}
+                        <span className="m">{detail.block_id} · score {detail.score.toFixed(2)} · {detail.n_events} events</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="seclab">Event sequence — read top to bottom</div>
+                    <div className="legend">
+                      <span><i style={{ background: "#00d992" }} />normal (expected)</span>
+                      <span><i style={{ background: "#fb565b" }} />anomaly (unexpected)</span>
+                    </div>
+                    <Reader detail={detail} />
+                  </div>
+
+                  <div>
+                    <div className="seclab">Grounded explanation</div>
+                    {!inv ? (
+                      <p className="muted">Investigating… (local model, a few seconds)</p>
+                    ) : inv.abstained ? (
+                      <div className="abstain">
+                        <b>Abstained.</b> {inv.reason ?? "Evidence too weak to ground an answer."} The investigator refuses to guess rather than fabricate a cause.
+                      </div>
+                    ) : (
+                      <div className="plain">
+                        {inv.claims.map((c, i) => (
+                          <div key={i} style={{ marginTop: i ? 10 : 0 }}>
+                            <p>{c.text}</p>
+                            {c.citations.map((ci, j) => (
+                              <div className="cite" key={j}>“{ci.quote}” <b>[{ci.chunk_id}]</b></div>
+                            ))}
+                          </div>
+                        ))}
+                        {inv.rejected_citations > 0 && (
+                          <p className="muted" style={{ marginTop: 10 }}>{inv.rejected_citations} unverifiable citation(s) rejected by the verifier.</p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
