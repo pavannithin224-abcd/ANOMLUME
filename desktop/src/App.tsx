@@ -5,6 +5,7 @@ import {
   type IncidentSummary,
   type IncidentDetail,
   type Investigation,
+  type RunStatus,
 } from "./api";
 
 /* ---------- Λ-peak logo ---------- */
@@ -158,6 +159,7 @@ export default function App() {
   const [jobId, setJobId] = useState<string | null>(null);
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
+  const [prog, setProg] = useState<RunStatus | null>(null);
   const [incidents, setIncidents] = useState<IncidentSummary[]>([]);
   const [stats, setStats] = useState<{ blocks: number; incidents: number; threshold: number } | null>(null);
   const [sel, setSel] = useState<string | null>(null);
@@ -173,19 +175,32 @@ export default function App() {
   useEffect(() => { localStorage.setItem("anom.collapsed", collapsed ? "1" : "0"); }, [collapsed]);
 
   async function ingestAndAnalyze() {
-    setBusy(true); setIncidents([]); setDetail(null); setInv(null); setSel(null); setStats(null);
+    setBusy(true); setIncidents([]); setDetail(null); setInv(null); setSel(null); setStats(null); setProg(null);
     try {
-      setStatus("Ingesting & parsing the log…");
-      const ing = await api.ingest(path);
-      if (!ing?.job_id) { setStatus(`Ingest failed: ${ing?.error ?? "no job id"}`); return; }
-      setJobId(ing.job_id);
-      setStatus(`Analyzing ${ing.n_blocks.toLocaleString()} blocks with PULSE…`);
-      const an = await api.analyze(ing.job_id);
-      setStatus("Loading incidents…");
-      const list = await api.incidents(ing.job_id);
-      setIncidents(list?.incidents ?? []);
-      setStats({ blocks: an.n_blocks ?? ing.n_blocks, incidents: an.n_incidents, threshold: an.threshold });
       setStatus("");
+      const { run_id } = await api.run(path);
+      // poll progress until done
+      for (;;) {
+        await new Promise((r) => setTimeout(r, 500));
+        let st: RunStatus;
+        try {
+          st = await api.runStatus(run_id);
+        } catch {
+          continue; // transient; keep polling
+        }
+        setProg(st);
+        if (st.done) {
+          if (st.error) { setStatus(`Error: ${st.error}`); return; }
+          if (st.job_id) {
+            setJobId(st.job_id);
+            const list = await api.incidents(st.job_id);
+            setIncidents(list?.incidents ?? []);
+            setStats({ blocks: st.n_blocks, incidents: st.n_incidents, threshold: st.threshold ?? 0 });
+          }
+          setStatus("");
+          return;
+        }
+      }
     } catch (e) {
       setStatus(`Error: ${e}`);
     } finally {
@@ -258,12 +273,32 @@ export default function App() {
             <input className="path" value={path} onChange={(e) => setPath(e.target.value)} spellCheck={false} />
             <button className="btn go" onClick={ingestAndAnalyze} disabled={busy}>Ingest &amp; Analyze</button>
           </div>
-          {(busy || status) && (
-            <div className="prog">
-              <div className="lab"><span>{status || "Working…"}</span><span>{busy ? "running" : ""}</span></div>
-              <div className="track"><div className={`fill${busy ? " indet" : ""}`} style={busy ? undefined : { width: "100%" }} /></div>
-            </div>
-          )}
+          {(busy || status) && (() => {
+            const phase = prog?.phase;
+            const frac = prog && prog.lines_est ? Math.min(prog.lines / prog.lines_est, 0.98) : 0;
+            const isErr = status.startsWith("Error");
+            let label = status || "Working…";
+            let right = "";
+            let indet = false;
+            if (!status) {
+              if (phase === "ingesting") {
+                label = `Ingesting & parsing — ${prog!.lines.toLocaleString()} lines${prog!.lines_est ? ` / ~${prog!.lines_est.toLocaleString()}` : ""}`;
+                right = prog!.lines_est ? `${Math.round(frac * 100)}%` : "";
+              } else if (phase === "analyzing") {
+                label = `Analyzing ${prog!.n_blocks.toLocaleString()} blocks with PULSE…`; indet = true;
+              } else { label = "Starting…"; indet = true; }
+            }
+            const width = isErr ? "100%" : phase === "ingesting" ? `${frac * 100}%` : "100%";
+            return (
+              <div className="prog">
+                <div className="lab"><span>{label}</span><span>{right}</span></div>
+                <div className="track">
+                  <div className={`fill${indet && !isErr ? " indet" : ""}`}
+                    style={indet && !isErr ? undefined : { width, background: isErr ? "var(--bad)" : undefined }} />
+                </div>
+              </div>
+            );
+          })()}
 
           {/* signal hero */}
           <div className="signal">

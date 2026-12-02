@@ -1,12 +1,16 @@
 """FastAPI application for the ANOMLUME local backend.
 
 create_app(services) wires routes to an injected service layer (Protocol below) so the API is unit-
-testable without loading the model stack. Endpoints: /health, /detect, /retrieve, /investigate.
+testable without loading the model stack. Endpoints: /health, /detect, /retrieve, /investigate,
+plus the desktop workflow /ingest, /analyze, /incidents and the progress-tracked /run + /run/status.
 The LLM is optional — /investigate still returns retrieval + abstention when no model is present.
 """
 
 from __future__ import annotations
 
+import os
+import threading
+import uuid
 from typing import Any, Protocol
 
 from fastapi import FastAPI, HTTPException
@@ -42,10 +46,58 @@ class Services(Protocol):
     def detect(self, event_ids: list[int], block_id: str | None = None) -> dict: ...
     def retrieve(self, query: str, k: int = 5) -> list[dict]: ...
     def investigate(self, incident: str, query: str, k: int = 4) -> dict: ...
-    def ingest(self, path: str) -> dict: ...
+    def ingest(self, path: str, progress_cb: Any = None) -> dict: ...
     def analyze(self, job_id: str) -> dict: ...
     def list_incidents(self, job_id: str) -> list[dict]: ...
     def get_incident(self, job_id: str, block_id: str) -> dict | None: ...
+
+
+# In-memory progress registry for /run jobs (keyed by run_id). Dict writes are single-statement so
+# the background worker and the polling endpoint are safe under the GIL for this coarse-grained use.
+_PROGRESS: dict[str, dict] = {}
+
+
+def _estimate_lines(path: str) -> int:
+    """Cheap total-line estimate from file size / average sampled line length (no full read)."""
+    try:
+        size = os.path.getsize(path)
+        with open(path, "rb") as f:
+            sample = f.read(262144)
+    except OSError:
+        return 0
+    nl = sample.count(b"\n") or 1
+    avg = max(len(sample) / nl, 1.0)
+    return max(1, int(size / avg))
+
+
+def _run_worker(app: FastAPI, run_id: str, path: str) -> None:
+    prog = _PROGRESS[run_id]
+    try:
+        prog["phase"] = "ingesting"
+
+        def cb(n: int) -> None:
+            prog["lines"] = n
+
+        res = app.state.services.ingest(path, progress_cb=cb)
+        if not res.get("job_id"):
+            prog["error"] = res.get("error", "no HDFS blocks found")
+            prog["phase"] = "error"
+            prog["done"] = True
+            return
+        prog["job_id"] = res["job_id"]
+        prog["n_blocks"] = res.get("n_blocks", 0)
+        prog["lines"] = res.get("n_lines", prog["lines"])
+        prog["phase"] = "analyzing"
+        an = app.state.services.analyze(res["job_id"])
+        prog["n_incidents"] = an.get("n_incidents", 0)
+        prog["threshold"] = an.get("threshold")
+        prog["n_blocks"] = an.get("n_blocks", prog["n_blocks"])
+        prog["phase"] = "done"
+        prog["done"] = True
+    except Exception as e:  # noqa: BLE001 - surface any failure to the poller
+        prog["error"] = str(e)
+        prog["phase"] = "error"
+        prog["done"] = True
 
 
 def create_app(services: Services) -> FastAPI:
@@ -93,6 +145,34 @@ def create_app(services: Services) -> FastAPI:
         if found is None:
             raise HTTPException(status_code=404, detail="incident not found")
         return found
+
+    @app.post("/run")
+    def run(req: IngestRequest) -> dict[str, Any]:
+        """Start ingest+analyze in the background; poll /run/status for live progress."""
+        run_id = uuid.uuid4().hex[:12]
+        _PROGRESS[run_id] = {
+            "run_id": run_id,
+            "phase": "starting",
+            "lines": 0,
+            "lines_est": _estimate_lines(req.path),
+            "n_blocks": 0,
+            "n_incidents": 0,
+            "threshold": None,
+            "job_id": None,
+            "done": False,
+            "error": None,
+        }
+        threading.Thread(
+            target=_run_worker, args=(app, run_id, req.path), daemon=True
+        ).start()
+        return {"run_id": run_id}
+
+    @app.get("/run/status")
+    def run_status(run_id: str) -> dict[str, Any]:
+        p = _PROGRESS.get(run_id)
+        if p is None:
+            raise HTTPException(status_code=404, detail="unknown run")
+        return p
 
     return app
 

@@ -70,8 +70,25 @@ export interface Investigation {
   passages?: { chunk_id: string; doc_id: string; section: string }[];
 }
 
+export interface RunStatus {
+  run_id: string;
+  phase: "starting" | "ingesting" | "analyzing" | "done" | "error";
+  lines: number;
+  lines_est: number;
+  n_blocks: number;
+  n_incidents: number;
+  threshold: number | null;
+  job_id: string | null;
+  done: boolean;
+  error: string | null;
+}
+
 export const api = {
   health: () => req<Health>("/health"),
+  run: (path: string) =>
+    req<{ run_id: string }>("/run", { method: "POST", body: JSON.stringify({ path }) }),
+  runStatus: (run_id: string) =>
+    req<RunStatus>(`/run/status?run_id=${encodeURIComponent(run_id)}`),
   ingest: (path: string) =>
     req<IngestResult>("/ingest", { method: "POST", body: JSON.stringify({ path }) }),
   analyze: (job_id: string) =>

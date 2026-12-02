@@ -8,6 +8,7 @@ is exactly how real anomalies containing unseen events are handled. No new templ
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from pathlib import Path
 
 import pyarrow.parquet as pq
@@ -35,14 +36,24 @@ def load_vocab(vocab_path: str | Path = VOCAB) -> tuple[dict[int, int], int]:
 
 
 def ingest_file(
-    path: str | Path, parser: LogParser, vocab_map: dict[int, int], unk_id: int
+    path: str | Path,
+    parser: LogParser,
+    vocab_map: dict[int, int],
+    unk_id: int,
+    progress_cb: Callable[[int], None] | None = None,
 ) -> dict[str, dict]:
     """Return block_id -> {'token_ids': [...], 'event_ids': [...]} in line order.
 
     A line referencing several block ids contributes its event to each (matches training grouping).
+    If ``progress_cb`` is given it is called with the running line count every ~20k records (and
+    once at the end), so a caller can report ingest progress without blocking the parse.
     """
     blocks: dict[str, dict] = {}
+    n = 0
     for rec in iter_records(str(path)):
+        n += 1
+        if progress_cb is not None and n % 20000 == 0:
+            progress_cb(n)
         if not rec.block_ids:
             continue
         eid = parser.match(mask_content(rec.content))
@@ -53,4 +64,6 @@ def ingest_file(
             b = blocks.setdefault(bid, {"token_ids": [], "event_ids": []})
             b["token_ids"].append(tok)
             b["event_ids"].append(eid)
+    if progress_cb is not None:
+        progress_cb(n)
     return blocks

@@ -198,11 +198,11 @@ class RealServices:
         }
 
     # ---- desktop workflow (file -> incidents) ----
-    def ingest(self, path: str) -> dict:
+    def ingest(self, path: str, progress_cb=None) -> dict:
         from backend.ingestion.inference import ingest_file
 
         emap, unk = self._vocab_map
-        blocks = ingest_file(path, self._parser, emap, unk)
+        blocks = ingest_file(path, self._parser, emap, unk, progress_cb=progress_cb)
         if not blocks:
             return {"job_id": None, "n_blocks": 0, "n_lines": 0, "error": "no HDFS blocks found"}
         return self._store.create_job(path, blocks)
