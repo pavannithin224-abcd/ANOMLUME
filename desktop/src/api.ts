@@ -83,8 +83,74 @@ export interface RunStatus {
   error: string | null;
 }
 
+export interface LogLine {
+  line_no: number;
+  ts: number;
+  level: string;
+  component: string;
+  content: string;
+  event_id: number;
+  block_ids: string[];
+  anomaly: boolean | null;
+}
+
+export interface LogsPage {
+  lines: LogLine[];
+  has_more: boolean;
+  scanned: number;
+  source?: string;
+  error?: string;
+}
+
+export interface KbDocMeta {
+  id: string;
+  title: string;
+  chars: number;
+}
+
+export interface Metrics {
+  detector: {
+    pr_auc: number;
+    pr_auc_std: number;
+    pr_auc_headline: number;
+    pr_auc_ci: [number, number];
+    roc_auc: number;
+    baselines: { name: string; pr_auc: number; ours: boolean }[];
+    operating_points: { fpr: number; recall: number; precision: number; f1: number }[];
+    lookup: { f1: number; fpr_pct: number; note: string };
+  };
+  retrieval: { recall_at_5: number; mrr_at_10: number; n_questions: number };
+  investigator: {
+    on_domain_grounded: string;
+    off_domain_abstention: string;
+    over_abstention: string;
+    raw_cite_valid: number;
+  };
+  config: Record<string, string | number>;
+}
+
 export const api = {
   health: () => req<Health>("/health"),
+  logs: (p: {
+    path?: string;
+    offset?: number;
+    limit?: number;
+    q?: string;
+    only_anomalous?: boolean;
+    job_id?: string | null;
+  }) => {
+    const u = new URLSearchParams();
+    if (p.path) u.set("path", p.path);
+    if (p.job_id) u.set("job_id", p.job_id);
+    u.set("offset", String(p.offset ?? 0));
+    u.set("limit", String(p.limit ?? 200));
+    if (p.q) u.set("q", p.q);
+    if (p.only_anomalous) u.set("only_anomalous", "true");
+    return req<LogsPage>(`/logs?${u.toString()}`);
+  },
+  kb: () => req<{ docs: KbDocMeta[] }>("/kb"),
+  kbDoc: (id: string) => req<{ id: string; markdown: string }>(`/kb/${encodeURIComponent(id)}`),
+  metrics: () => req<Metrics>("/metrics"),
   run: (path: string) =>
     req<{ run_id: string }>("/run", { method: "POST", body: JSON.stringify({ path }) }),
   runStatus: (run_id: string) =>

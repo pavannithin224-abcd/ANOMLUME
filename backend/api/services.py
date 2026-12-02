@@ -252,3 +252,141 @@ class RealServices:
 
     def get_incident(self, job_id: str, block_id: str) -> dict | None:
         return self._store.get_incident(job_id, block_id)
+
+
+    # ---- Log Explorer: paginated raw-line reader with event mapping + search ----
+    def browse_logs(
+        self,
+        path: str = "",
+        offset: int = 0,
+        limit: int = 200,
+        q: str = "",
+        only_anomalous: bool = False,
+        job_id: str | None = None,
+    ) -> dict:
+        from backend.ingestion.log_reader import iter_records
+        from backend.ingestion.redaction import mask_content
+
+        src = path
+        mark_blocks: set[str] = set()
+        if job_id:
+            job = self._store.get_job(job_id)
+            if job and not src:
+                src = job["source"]
+            mark_blocks = {i["block_id"] for i in self._store.list_incidents(job_id)}
+        if not src:
+            return {"lines": [], "has_more": False, "scanned": 0, "error": "no path"}
+
+        _emap, unk = self._vocab_map
+        ql = q.lower().strip()
+        limit = max(1, min(int(limit), 1000))
+        offset = max(0, int(offset))
+        budget = 3_000_000
+        out: list[dict] = []
+        scanned = 0
+        passed = 0
+        has_more = False
+        try:
+            for rec in iter_records(src):
+                scanned += 1
+                if scanned > budget:
+                    has_more = True
+                    break
+                if ql and ql not in rec.content.lower():
+                    continue
+                if only_anomalous and not (set(rec.block_ids) & mark_blocks):
+                    continue
+                passed += 1
+                if passed <= offset:
+                    continue
+                if len(out) >= limit:
+                    has_more = True
+                    break
+                eid = self._parser.match(mask_content(rec.content))
+                if eid is None:
+                    eid = unk
+                anom = bool(set(rec.block_ids) & mark_blocks) if mark_blocks else None
+                out.append(
+                    {
+                        "line_no": rec.line_no,
+                        "ts": rec.ts,
+                        "level": rec.level,
+                        "component": rec.component,
+                        "content": rec.content,
+                        "event_id": eid,
+                        "block_ids": list(rec.block_ids),
+                        "anomaly": anom,
+                    }
+                )
+        except OSError as e:
+            return {"lines": [], "has_more": False, "scanned": scanned, "error": str(e)}
+        return {"lines": out, "has_more": has_more, "scanned": scanned, "source": src}
+
+    # ---- Knowledge Base viewer ----
+    def kb_list(self) -> list[dict]:
+        docs = []
+        for f in sorted(KB.glob("*.md")):
+            title = f.stem
+            for line in f.read_text(encoding="utf-8").splitlines():
+                if line.startswith("# "):
+                    title = line[2:].strip()
+                    break
+            docs.append({"id": f.stem, "title": title, "chars": f.stat().st_size})
+        return docs
+
+    def kb_doc(self, doc_id: str) -> dict | None:
+        if "/" in doc_id or ".." in doc_id:
+            return None
+        f = KB / f"{doc_id}.md"
+        if not f.exists():
+            return None
+        return {"id": doc_id, "markdown": f.read_text(encoding="utf-8")}
+
+    # ---- Model Lab: frozen, once-only-evaluated metrics (see docs/STAGE2_FINAL.md) ----
+    def metrics(self) -> dict:
+        return {
+            "detector": {
+                "pr_auc": 0.9520,
+                "pr_auc_std": 0.0038,
+                "pr_auc_headline": 0.9490,
+                "pr_auc_ci": [0.9435, 0.9540],
+                "roc_auc": 0.9985,
+                "baselines": [
+                    {"name": "PULSE (LSTM)", "pr_auc": 0.9520, "ours": True},
+                    {"name": "2-gram LM", "pr_auc": 0.7691, "ours": False},
+                    {"name": "Isolation Forest", "pr_auc": 0.0878, "ours": False},
+                ],
+                "operating_points": [
+                    {"fpr": 0.0036, "recall": 0.2723, "precision": 0.9957, "f1": 0.4277},
+                    {"fpr": 0.0403, "recall": 0.5266, "precision": 0.9752, "f1": 0.6839},
+                    {"fpr": 0.0887, "recall": 0.6849, "precision": 0.9588, "f1": 0.7990},
+                    {"fpr": 0.4971, "recall": 0.9480, "precision": 0.8519, "f1": 0.8974},
+                    {"fpr": 0.9575, "recall": 0.9554, "precision": 0.7506, "f1": 0.8407},
+                ],
+                "lookup": {
+                    "f1": 0.9895,
+                    "fpr_pct": 0.0107,
+                    "note": (
+                        "A multiset count-lookup wins the operating point on HDFS; PULSE is the "
+                        "better ranker (ROC 0.9985) and uniquely owns L1 order anomalies (recall "
+                        "1.0 where the lookup is structurally blind)."
+                    ),
+                },
+            },
+            "retrieval": {"recall_at_5": 0.989, "mrr_at_10": 0.927, "n_questions": 47},
+            "investigator": {
+                "on_domain_grounded": "6/6",
+                "off_domain_abstention": "4/4",
+                "over_abstention": "0/6",
+                "raw_cite_valid": 0.76,
+            },
+            "config": {
+                "model": "lstm_h64_l2_s42",
+                "hidden": 64,
+                "layers": 2,
+                "seed": 42,
+                "fpr_operating": 0.005,
+                "aggregation": "max_nll",
+                "split_digest": "6b90f8f2f67b6ba0",
+            },
+        }

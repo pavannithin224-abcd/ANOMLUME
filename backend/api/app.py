@@ -50,6 +50,10 @@ class Services(Protocol):
     def analyze(self, job_id: str) -> dict: ...
     def list_incidents(self, job_id: str) -> list[dict]: ...
     def get_incident(self, job_id: str, block_id: str) -> dict | None: ...
+    def browse_logs(self, path: str = "", offset: int = 0, limit: int = 200, q: str = "", only_anomalous: bool = False, job_id: str | None = None) -> dict: ...
+    def kb_list(self) -> list[dict]: ...
+    def kb_doc(self, doc_id: str) -> dict | None: ...
+    def metrics(self) -> dict: ...
 
 
 # In-memory progress registry for /run jobs (keyed by run_id). Dict writes are single-statement so
@@ -173,6 +177,32 @@ def create_app(services: Services) -> FastAPI:
         if p is None:
             raise HTTPException(status_code=404, detail="unknown run")
         return p
+
+    @app.get("/logs")
+    def logs(
+        path: str = "",
+        offset: int = 0,
+        limit: int = 200,
+        q: str = "",
+        only_anomalous: bool = False,
+        job_id: str | None = None,
+    ) -> dict[str, Any]:
+        return app.state.services.browse_logs(path, offset, limit, q, only_anomalous, job_id)
+
+    @app.get("/kb")
+    def kb() -> dict[str, Any]:
+        return {"docs": app.state.services.kb_list()}
+
+    @app.get("/kb/{doc_id}")
+    def kb_doc(doc_id: str) -> dict[str, Any]:
+        found = app.state.services.kb_doc(doc_id)
+        if found is None:
+            raise HTTPException(status_code=404, detail="doc not found")
+        return found
+
+    @app.get("/metrics")
+    def metrics() -> dict[str, Any]:
+        return app.state.services.metrics()
 
     return app
 
