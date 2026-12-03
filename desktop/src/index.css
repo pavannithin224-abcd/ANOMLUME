@@ -202,3 +202,27 @@ tbody tr.sel td:first-child{box-shadow:inset 2px 0 0 var(--acc);}
 @keyframes bspin{to{transform:rotate(360deg)}}
 .boot .bt{font-size:14px;font-weight:600;color:var(--fg,#e8e8ea);letter-spacing:.2px}
 .boot .bs{margin-top:8px;font-size:12px;line-height:1.5;color:var(--muted,#8a8a93)}
+
+/* Settings — LLM provider */
+.setcard{background:var(--card,#101013);border:1px solid var(--bd,#26262b);border-radius:12px;padding:16px;margin-bottom:14px;max-width:720px}
+.setcard .seclab{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted-foreground,#8a8a93);margin-bottom:10px}
+.setcard .opt{display:flex;gap:11px;align-items:flex-start;padding:11px 12px;border:1px solid var(--bd,#26262b);border-radius:9px;margin-bottom:9px;cursor:pointer;transition:border-color .15s,background .15s}
+.setcard .opt.on{border-color:var(--acc,#00d992);background:rgba(0,217,146,.06)}
+.setcard .rdot{width:15px;height:15px;border-radius:50%;border:2px solid var(--bd2,#3d3a39);margin-top:2px;flex:none;position:relative}
+.setcard .opt.on .rdot{border-color:var(--acc,#00d992)}
+.setcard .opt.on .rdot::after{content:"";position:absolute;inset:2.5px;border-radius:50%;background:var(--acc,#00d992)}
+.setcard .ot{font-size:13px;font-weight:600;color:var(--fg,#e8e8ea)}
+.setcard .od{font-size:11.5px;color:var(--muted-foreground,#8a8a93);margin-top:3px;line-height:1.45}
+.setcard .tag{font-size:10px;font-weight:700;padding:1px 7px;border-radius:10px;margin-left:7px;vertical-align:middle}
+.setcard .tag.local{background:rgba(0,217,146,.14);color:var(--acc,#00d992)}
+.setcard .tag.cloud{background:rgba(255,186,0,.14);color:var(--warn,#ffba00)}
+.setcard .tag.def{background:#1b1b20;color:var(--muted-foreground,#8a8a93)}
+.setfields{margin-top:12px;padding-top:12px;border-top:1px dashed var(--bd,#26262b);display:grid;grid-template-columns:110px 1fr;gap:9px 12px;align-items:center}
+.setfields label{font-size:12px;color:var(--muted-foreground,#8a8a93)}
+.setfields input{background:var(--card2,#0b0b0d);border:1px solid var(--bd2,#3d3a39);border-radius:7px;color:var(--fg,#e8e8ea);padding:8px 10px;font-size:12px;font-family:'JetBrains Mono',ui-monospace,monospace;width:100%}
+.setrow{display:flex;gap:10px;align-items:center;margin-top:13px}
+.setrow .ok{color:var(--acc,#00d992);font-size:12px;font-weight:600}
+.setrow .bad{color:var(--bad,#fb565b);font-size:12px;font-weight:600}
+.pbanner{display:flex;gap:9px;background:rgba(255,186,0,.08);border:1px solid rgba(255,186,0,.3);border-radius:9px;padding:10px 12px;font-size:11.5px;color:#f1d79a;line-height:1.5;margin-top:12px}
+.setcard .rules{font-size:11.5px;color:var(--muted-foreground,#8a8a93);line-height:1.7}
+.setcard .rules b{color:var(--fg,#e8e8ea)}

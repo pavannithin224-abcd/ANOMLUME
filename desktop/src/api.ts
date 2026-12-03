@@ -129,6 +129,19 @@ export interface Metrics {
   config: Record<string, string | number>;
 }
 
+export interface LlmConfig {
+  provider: "none" | "ollama" | "anthropic" | "openai" | "local_llama";
+  model: string;
+  endpoint: string;
+  has_key: boolean;
+}
+
+export interface LlmTestResult {
+  ok: boolean;
+  sample?: string;
+  error?: string;
+}
+
 export const api = {
   health: () => req<Health>("/health"),
   logs: (p: {
@@ -170,4 +183,8 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ incident, query }),
     }),
+  getLlmConfig: () => req<LlmConfig>("/config/llm"),
+  setLlmConfig: (c: { provider: string; model?: string; endpoint?: string; api_key?: string | null }) =>
+    req<LlmConfig>("/config/llm", { method: "POST", body: JSON.stringify(c) }),
+  testLlm: () => req<LlmTestResult>("/config/llm/test", { method: "POST" }),
 };

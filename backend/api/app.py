@@ -41,6 +41,13 @@ class AnalyzeRequest(BaseModel):
     job_id: str = Field(..., min_length=1)
 
 
+class LlmConfigRequest(BaseModel):
+    provider: str = Field(..., pattern="^(none|ollama|anthropic|openai|local_llama)$")
+    model: str = ""
+    endpoint: str = ""
+    api_key: str | None = None  # blank/omitted = keep existing key
+
+
 class Services(Protocol):
     def health(self) -> dict: ...
     def detect(self, event_ids: list[int], block_id: str | None = None) -> dict: ...
@@ -54,6 +61,9 @@ class Services(Protocol):
     def kb_list(self) -> list[dict]: ...
     def kb_doc(self, doc_id: str) -> dict | None: ...
     def metrics(self) -> dict: ...
+    def get_llm_config(self) -> dict: ...
+    def set_llm_config(self, provider: str, model: str = "", endpoint: str = "", api_key: str | None = None) -> dict: ...
+    def test_llm(self) -> dict: ...
 
 
 # In-memory progress registry for /run jobs (keyed by run_id). Dict writes are single-statement so
@@ -203,6 +213,18 @@ def create_app(services: Services) -> FastAPI:
     @app.get("/metrics")
     def metrics() -> dict[str, Any]:
         return app.state.services.metrics()
+
+    @app.get("/config/llm")
+    def get_llm_config() -> dict[str, Any]:
+        return app.state.services.get_llm_config()
+
+    @app.post("/config/llm")
+    def set_llm_config(req: LlmConfigRequest) -> dict[str, Any]:
+        return app.state.services.set_llm_config(req.provider, req.model, req.endpoint, req.api_key)
+
+    @app.post("/config/llm/test")
+    def test_llm() -> dict[str, Any]:
+        return app.state.services.test_llm()
 
     return app
 

@@ -32,6 +32,8 @@ MIN_RELEVANCE = 0.71
 # Threshold calibrated once on val-normal (docs/STAGE2_FINAL.md); shipped so the sidecar needs
 # neither sequences.parquet nor a slow first-run calibration.
 _TAU_SHIPPED = 6.736255645751953
+# Runtime LLM provider config (written by the Settings screen; key stored locally only).
+_LLM_CONFIG = _DATA / "llm_config.json"
 
 
 def _have_llama() -> bool:
@@ -53,7 +55,7 @@ class RealServices:
             "status": "ok",
             "detector": (RUN_DIR / "model.pt").exists() and VOCAB.exists(),
             "retrieval": KB.exists(),
-            "llm": self.enable_llm and GGUF.exists() and _have_llama(),
+            "llm": self.enable_llm and self._load_llm_config()["provider"] != "none",
         }
 
     # ---- lazy components ----
@@ -114,17 +116,99 @@ class RealServices:
         vidx.add([c.chunk_id for c in chunks], emb.encode([c.text for c in chunks]))
         return HybridRetriever(store, vidx, emb)
 
+    # ---- LLM provider configuration ----
+    def _load_llm_config(self) -> dict:
+        cfg = {
+            "provider": "none",
+            "model": "",
+            "endpoint": "http://localhost:11434",
+            "api_key": "",
+        }
+        if _LLM_CONFIG.exists():
+            try:
+                cfg.update(json.loads(_LLM_CONFIG.read_text()))
+            except (json.JSONDecodeError, OSError):
+                pass
+        return cfg
+
+    def get_llm_config(self) -> dict:
+        c = self._load_llm_config()
+        return {
+            "provider": c["provider"],
+            "model": c["model"],
+            "endpoint": c["endpoint"],
+            "has_key": bool(c.get("api_key")),
+        }
+
+    def set_llm_config(
+        self,
+        provider: str,
+        model: str = "",
+        endpoint: str = "",
+        api_key: str | None = None,
+    ) -> dict:
+        c = self._load_llm_config()
+        c["provider"] = provider
+        if model:
+            c["model"] = model
+        if endpoint:
+            c["endpoint"] = endpoint
+        if api_key:  # blank means "keep existing key"
+            c["api_key"] = api_key
+        _LLM_CONFIG.parent.mkdir(parents=True, exist_ok=True)
+        _LLM_CONFIG.write_text(json.dumps(c))
+        self.__dict__.pop("_llama", None)  # drop any cached heavy local model
+        return self.get_llm_config()
+
     @cached_property
-    def _llm(self):
-        if not (self.enable_llm and GGUF.exists()):
+    def _llama(self):
+        if not GGUF.exists():
             return None
         try:
             from backend.llm.investigation import LlamaCppClient
 
             return LlamaCppClient(str(GGUF), n_threads=4)
         except ImportError:
-            # llama-cpp-python is an optional add-on; detection + retrieval work without it.
             return None
+
+    def _build_client(self):
+        if not self.enable_llm:
+            return None
+        c = self._load_llm_config()
+        p = c["provider"]
+        if p == "ollama":
+            from backend.llm.investigation import OllamaClient
+
+            return OllamaClient(
+                model=c["model"] or "qwen2.5:1.5b",
+                host=c["endpoint"] or "http://localhost:11434",
+            )
+        if p == "anthropic" and c.get("api_key"):
+            from backend.llm.investigation import AnthropicClient
+
+            return AnthropicClient(api_key=c["api_key"], model=c["model"] or "claude-haiku-4-5")
+        if p == "openai" and c.get("api_key"):
+            from backend.llm.investigation import OpenAIClient
+
+            return OpenAIClient(api_key=c["api_key"], model=c["model"] or "gpt-4o-mini")
+        if p == "local_llama":
+            return self._llama
+        return None
+
+    def test_llm(self) -> dict:
+        client = self._build_client()
+        if client is None:
+            return {"ok": False, "error": "No provider configured (or missing key/model)."}
+        try:
+            out = client.chat(
+                [
+                    {"role": "system", "content": "You reply only with a JSON object."},
+                    {"role": "user", "content": 'Return exactly {"ok": true} as JSON.'},
+                ]
+            )
+            return {"ok": True, "sample": (out or "")[:160]}
+        except Exception as e:  # noqa: BLE001 - surface any provider error to the Settings UI
+            return {"ok": False, "error": str(e)}
 
     @cached_property
     def _parser(self):
@@ -171,7 +255,11 @@ class RealServices:
     def investigate(self, incident: str, query: str, k: int = 4) -> dict:
         from backend.llm.citation import verify_answer
         from backend.llm.evidence import EvidenceBundle, Passage
-        from backend.llm.investigation import build_messages, parse_answer
+        from backend.llm.investigation import (
+            LLMUnavailable,
+            build_messages,
+            parse_answer,
+        )
 
         hits = self._retriever.search(query, k=k)
         rel = self._retriever.top_cosine(query)
@@ -192,7 +280,8 @@ class RealServices:
                 "rejected_citations": 0,
                 "passages": passages,
             }
-        if self._llm is None:
+        client = self._build_client()
+        if client is None:
             return {
                 "abstained": True,
                 "reason": "llm_unavailable",
@@ -201,7 +290,19 @@ class RealServices:
                 "rejected_citations": 0,
                 "passages": passages,
             }
-        raw = parse_answer(self._llm.chat(build_messages(bundle)))
+        try:
+            raw_text = client.chat(build_messages(bundle))
+        except LLMUnavailable as e:
+            return {
+                "abstained": True,
+                "reason": "provider_error",
+                "detail": str(e)[:200],
+                "top_relevance": rel,
+                "claims": [],
+                "rejected_citations": 0,
+                "passages": passages,
+            }
+        raw = parse_answer(raw_text)
         v = verify_answer(raw, bundle)
         return {
             "abstained": v.abstained,

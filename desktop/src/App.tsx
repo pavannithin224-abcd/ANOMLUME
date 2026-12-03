@@ -10,8 +10,9 @@ import {
 import LogExplorer from "./views/LogExplorer";
 import ModelLab from "./views/ModelLab";
 import KnowledgeBase from "./views/KnowledgeBase";
+import Settings from "./views/Settings";
 
-type View = "command" | "logs" | "incidents" | "model" | "kb";
+type View = "command" | "logs" | "incidents" | "model" | "kb" | "settings";
 
 /* ---------- Λ-peak logo ---------- */
 function Logo({ size = 26 }: { size?: number }) {
@@ -29,6 +30,7 @@ const ICONS: Record<string, React.ReactNode> = {
   incidents: (<svg viewBox="0 0 24 24"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" /><line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" /></svg>),
   model: (<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M9 2v2M15 2v2M9 20v2M15 20v2M2 9h2M2 15h2M20 9h2M20 15h2" /><rect x="9" y="9" width="6" height="6" rx="1" /></svg>),
   kb: (<svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" /><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" /></svg>),
+  settings: (<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" /></svg>),
 };
 
 function NavItem({ icon, label, active, onClick }: { icon: React.ReactNode; label: string; active: boolean; onClick: () => void }) {
@@ -186,7 +188,7 @@ function IncidentTable({ rows, sel, onOpen, threshold, full }: {
 }
 
 const DEFAULT_PATH = "/home/pavan/Projects/ANOMLUME/datasets/raw/HDFS.log";
-const TITLES: Record<View, string> = { command: "Command Center", logs: "Log Explorer", incidents: "Incidents", model: "Model Lab", kb: "Knowledge Base" };
+const TITLES: Record<View, string> = { command: "Command Center", logs: "Log Explorer", incidents: "Incidents", model: "Model Lab", kb: "Knowledge Base", settings: "Settings" };
 
 export default function App() {
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem("anom.collapsed") === "1");
@@ -282,6 +284,7 @@ export default function App() {
         <nav>
           <NavItem icon={ICONS.model} label="Model Lab" active={view === "model"} onClick={() => setView("model")} />
           <NavItem icon={ICONS.kb} label="Knowledge Base" active={view === "kb"} onClick={() => setView("kb")} />
+          <NavItem icon={ICONS.settings} label="Settings" active={view === "settings"} onClick={() => setView("settings")} />
         </nav>
         <div className="foot">
           <div className="fitem"><span className="d">PULSE</span> · LSTM h64_l2<br /><span className="sub">detector · trained</span></div>
@@ -373,6 +376,7 @@ export default function App() {
         {view === "logs" && <LogExplorer jobId={jobId} defaultPath={path} />}
         {view === "model" && <ModelLab />}
         {view === "kb" && <KnowledgeBase />}
+        {view === "settings" && <Settings />}
       </div>
     </div>
   );

@@ -18,8 +18,12 @@ from backend.llm.evidence import EvidenceBundle
 from backend.llm.prompts import build_messages
 
 
-class OllamaUnavailable(RuntimeError):
+class LLMUnavailable(RuntimeError):
     pass
+
+
+# Backward-compatible alias (Ollama was the first client).
+OllamaUnavailable = LLMUnavailable
 
 
 class ChatClient(Protocol):
@@ -78,6 +82,84 @@ class LlamaCppClient:
             response_format={"type": "json_object"},
         )
         return out["choices"][0]["message"]["content"]
+
+
+class AnthropicClient:
+    """Anthropic Messages API via stdlib urllib. Explanations only; the verifier still gates output."""
+
+    def __init__(self, api_key: str, model: str = "claude-haiku-4-5", timeout: float = 60.0) -> None:
+        self.api_key = api_key
+        self.model = model
+        self.timeout = timeout
+
+    def chat(self, messages: list[dict]) -> str:
+        system = "\n\n".join(m["content"] for m in messages if m.get("role") == "system")
+        turns = [
+            {"role": m["role"], "content": m["content"]}
+            for m in messages
+            if m.get("role") in ("user", "assistant")
+        ]
+        payload = json.dumps(
+            {
+                "model": self.model,
+                "max_tokens": 1024,
+                "temperature": 0.0,
+                "system": system
+                + "\n\nRespond with a single JSON object only, no prose outside it.",
+                "messages": turns,
+            }
+        ).encode()
+        req = urllib.request.Request(
+            "https://api.anthropic.com/v1/messages",
+            data=payload,
+            headers={
+                "content-type": "application/json",
+                "x-api-key": self.api_key,
+                "anthropic-version": "2023-06-01",
+            },
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout) as r:
+                body = json.loads(r.read())
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+            raise LLMUnavailable(str(e)) from e
+        parts = body.get("content", [])
+        return parts[0].get("text", "") if parts else ""
+
+
+class OpenAIClient:
+    """OpenAI Chat Completions API via stdlib urllib (JSON mode). Explanations only."""
+
+    def __init__(self, api_key: str, model: str = "gpt-4o-mini", timeout: float = 60.0) -> None:
+        self.api_key = api_key
+        self.model = model
+        self.timeout = timeout
+
+    def chat(self, messages: list[dict]) -> str:
+        payload = json.dumps(
+            {
+                "model": self.model,
+                "messages": messages,
+                "temperature": 0.0,
+                "response_format": {"type": "json_object"},
+            }
+        ).encode()
+        req = urllib.request.Request(
+            "https://api.openai.com/v1/chat/completions",
+            data=payload,
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {self.api_key}",
+            },
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout) as r:
+                body = json.loads(r.read())
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+            raise LLMUnavailable(str(e)) from e
+        choices = body.get("choices", [])
+        return choices[0].get("message", {}).get("content", "") if choices else ""
+
 
 
 def parse_answer(raw: str) -> Answer:
