@@ -1,26 +1,94 @@
 # ANOMLUME
 
-Local-first AI log-intelligence and incident-investigation desktop app. A custom PyTorch LSTM
-next-event model detects sequence anomalies in system logs; a hybrid RAG + optional local LLM
-layer produces evidence-grounded incident investigations. Runs on a CPU laptop, no paid APIs.
+**Local-first log intelligence & incident investigation.** ANOMLUME ingests raw application
+logs, learns what *normal* looks like, flags anomalous blocks, and explains them against a
+grounded knowledge base — all running on your own machine.
 
-> Status: **Stage 1 — data foundation** (in progress). See `docs/` for the full plan.
+> **Honest scope:** detection runs fully locally and privately. The optional LLM explanation
+> layer is off by default; it can be enabled with a local model or (later) a cloud provider you
+> configure. ANOMLUME is *local-first and private by default* — not a cloud service.
 
-## Architecture (frozen — see `docs/DECISIONS.md`)
-- **Python 3.12**: Drain3 log parsing, DuckDB/Parquet, PyTorch LSTM + sklearn baselines, FastAPI, RAG.
-- **Rust / Tauri 2**: desktop shell, Python-sidecar process manager, scoped file access (Phase 4).
-- **TypeScript / React + Vite + Tailwind**: UI (Phase 4).
+---
 
-## Docs
-`PROJECT_PLAN` · `ROADMAP` · `TECH_STACK` · `DECISIONS` · `DIFFERENTIATORS` · `SECURITY` ·
-`DEV_GUIDE` · `INTEGRATIONS` · `STAGE1_PLAN` · `TRACKER`.
+## What it does
 
-## Dev (Stage 1)
-```bash
-uv sync                 # create .venv + install deps
-uv run python scripts/download_hdfs.py   # downloads HDFS v1 (see datasets/README.md)
-uv run pytest -q
+```
+raw log → masking → Drain3 templating → event IDs → per-block sequences
+        → PULSE (LSTM next-event predictor) → NLL score → calibrated threshold
+        → incidents → hybrid retrieval (BM25 + FAISS + RRF) → Grounded Investigator
 ```
 
-## Data & licensing
-Datasets are not committed. HDFS v1 is from LogHub (cite the LogHub paper). See `datasets/README.md`.
+- **PULSE** — a trained LSTM next-event predictor (DeepLog-style, self-supervised on *normal*
+  traffic). PULSE alone decides what is anomalous. It does **not** use an LLM to make that call.
+- **Grounded Investigator** *(optional)* — a retrieval-augmented explainer (Qwen2.5-1.5B,
+  off-the-shelf weights + our grounding + a cite-or-abstain verifier). It explains evidence; it
+  never decides anomalies and never executes commands.
+
+### Hard rules (by design)
+1. The LLM never decides anomalies — **PULSE decides**.
+2. Detection works with **no LLM and no retrieval**.
+3. The LLM never executes commands.
+4. No paid APIs by default.
+
+---
+
+## Install (Windows)
+
+Download the installer from Releases and run **`ANOMLUME_x.y.z_x64-setup.exe`**. The app ships
+its own backend — **no Python, no manual server, no terminal.** Launch it and it starts the local
+engine itself.
+
+First launch loads the model and takes a few seconds (you'll see "Starting local engine…").
+
+---
+
+## Use
+
+1. **Command Center** — point it at a log file and click **Ingest & Analyze**.
+2. Watch the **PULSE run signal**; review flagged blocks in the incident table.
+3. **Incidents** — browse/sort/filter every flagged block; click one to investigate.
+4. **Log Explorer** — browse raw lines with their event IDs; search; filter to anomalies only.
+5. **Model Lab** — the frozen evaluation numbers (PR-AUC, ROC, baselines, operating points).
+6. **Knowledge Base** — the reference docs the investigator cites.
+
+---
+
+## Enabling the optional local LLM
+
+The default build ships **without** a local LLM (detection + retrieval work without it; the
+investigator abstains cleanly). To enable fully-local explanations, drop a compatible GGUF model
+into the app data folder (`%LOCALAPPDATA%\com.dell.anomlume-desktop\models\`) and install
+`llama-cpp-python`. See `docs/` for details.
+
+---
+
+## Developer setup
+
+```bash
+# backend (Linux/WSL)
+uv venv && uv sync
+PYTHONPATH=. uv run uvicorn backend.api.app:default_app --factory --host 0.0.0.0 --port 8000
+
+# frontend (Windows)
+cd desktop && npm install && npm run dev        # http://localhost:1420
+```
+
+Datasets and large models are **not** in git — see `scripts/` for download + attribution.
+
+---
+
+## Tech
+
+PyTorch (LSTM), Drain3, FAISS + BM25 (hybrid retrieval, RRF), sentence-transformers (bge-small),
+FastAPI, Tauri 2 (Rust) + React/TypeScript. Backend packaged as a PyInstaller sidecar the desktop
+app spawns and supervises.
+
+## Attribution
+
+- Log data derived from **LogHub** (HDFS) — CC-BY-4.0.
+- Knowledge-base reference material — Apache-2.0.
+- Qwen2.5-1.5B — used off-the-shelf under its model license (no fine-tuning performed).
+
+## License
+
+See `LICENSE`. Third-party notices in `NOTICE`.

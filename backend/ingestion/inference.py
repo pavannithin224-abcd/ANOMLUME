@@ -8,6 +8,7 @@ is exactly how real anomalies containing unseen events are handled. No new templ
 from __future__ import annotations
 
 import json
+import os
 from collections.abc import Callable
 from pathlib import Path
 
@@ -18,8 +19,9 @@ from backend.ingestion.parser import LogParser
 from backend.ingestion.redaction import mask_content
 
 ROOT = Path(__file__).resolve().parents[2]
-MASKED_MAP = ROOT / "datasets/interim/masked_map.parquet"
-VOCAB = ROOT / "datasets/processed/vocab.json"
+_RES = Path(os.environ["ANOMLUME_RESOURCES"]) if os.environ.get("ANOMLUME_RESOURCES") else ROOT
+MASKED_MAP = _RES / "datasets/interim/masked_map.parquet"
+VOCAB = _RES / "datasets/processed/vocab.json"
 
 
 def load_frozen_parser(masked_map_path: str | Path = MASKED_MAP) -> LogParser:

@@ -1,0 +1,11 @@
+drain3==0.9.11
+faiss-cpu==1.16.0
+fastapi==0.165.0
+numpy==2.5.5
+pyarrow==26.0.1
+pydantic==2.14.4
+pyinstaller==6.22.3
+sentence-transformers==6.3.0
+torch==2.15.0
+transformers==5.25.0
+uvicorn[standard]==0.55.0

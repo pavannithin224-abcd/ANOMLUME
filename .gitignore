@@ -18,3 +18,12 @@ desktop/node_modules/
 desktop/dist/
 desktop/src-tauri/target/
 desktop/src-tauri/gen/
+
+# sidecar build outputs (Windows)
+sidecar/dist/
+sidecar/build/
+sidecar/.venv/
+sidecar/backend/
+sidecar/resources/
+sidecar/appdata/
+*.spec.bak

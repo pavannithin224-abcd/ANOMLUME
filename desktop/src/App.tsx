@@ -203,10 +203,18 @@ export default function App() {
   const [detail, setDetail] = useState<IncidentDetail | null>(null);
   const [inv, setInv] = useState<Investigation | null>(null);
 
+  const [booted, setBooted] = useState(false);
+  const [bootWait, setBootWait] = useState(0);
   useEffect(() => {
-    const tick = () => api.health().then(setHealth).catch(() => setHealth(null));
-    tick(); const id = setInterval(tick, 5000); return () => clearInterval(id);
-  }, []);
+    const t0 = Date.now();
+    const tick = () =>
+      api.health()
+        .then((h) => { setHealth(h); setBooted(true); })
+        .catch(() => { setHealth(null); setBootWait(Math.round((Date.now() - t0) / 1000)); });
+    tick();
+    const id = setInterval(tick, booted ? 5000 : 1500);
+    return () => clearInterval(id);
+  }, [booted]);
   useEffect(() => { localStorage.setItem("anom.collapsed", collapsed ? "1" : "0"); }, [collapsed]);
 
   async function ingestAndAnalyze() {
@@ -249,6 +257,19 @@ export default function App() {
 
   return (
     <div className={`app${collapsed ? " collapsed" : ""}`}>
+      {!booted && (
+        <div className="boot">
+          <div className="bootcard">
+            <svg width={40} height={40} viewBox="0 0 40 40" style={{ marginBottom: 14 }}>
+              <polyline points="6,28 13,28 20,10 27,28 34,28" fill="none" stroke="#00d992" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
+              <circle cx="20" cy="10" r="2.6" fill="#00d992" />
+            </svg>
+            <div className="bspin" />
+            <div className="bt">{bootWait > 25 ? "Backend is taking longer than usual…" : "Starting local engine…"}</div>
+            <div className="bs">{bootWait > 25 ? "First launch loads the model — if this persists, check that the ANOMLUME backend can bind 127.0.0.1:8000." : "Loading PULSE detector and retrieval index. First launch can take a few seconds."}</div>
+          </div>
+        </div>
+      )}
       <aside className="side">
         <div className="brand"><Logo /><span className="wd">ANOM<span className="lit">LUME</span></span></div>
         <div className="navsec">Workspace</div>

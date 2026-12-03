@@ -1,0 +1,22 @@
+{
+  "_comment": "Model manifest for ANOMLUME. The desktop installer already ships the PULSE detector, vocab and frozen parser as resources; this manifest covers (a) reproducibility of the shipped detector and (b) the OPTIONAL local LLM, which is NOT shipped by default. SHA-256 is authoritative: a URL that returns a different file fails verification rather than installing a wrong model.",
+  "models": [
+    {
+      "name": "pulse-lstm",
+      "role": "detector (shipped in installer)",
+      "dest": "artifacts/runs/lstm_h64_l2_s42/model.pt",
+      "sha256": "65037a65b09774643ca583fb21ade7a593ef3b2b5b967fd06e142cd43b16be8f",
+      "url": null,
+      "note": "Trained artifact; ship from your release assets. No public URL — our own weights."
+    },
+    {
+      "name": "qwen2.5-1.5b-q4km",
+      "role": "optional local LLM for the Grounded Investigator (off by default)",
+      "dest": "artifacts/models/qwen2.5-1.5b-q4km.gguf",
+      "sha256": "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e",
+      "size_bytes": 1181000000,
+      "url": "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf",
+      "note": "Expected upstream. If SHA-256 does not match, set MANIFEST url to the exact source your gguf came from — the hash is the source of truth."
+    }
+  ]
+}

@@ -9,6 +9,7 @@ could not produce an explanation.
 from __future__ import annotations
 
 import json
+import os
 from functools import cached_property
 from pathlib import Path
 
@@ -16,13 +17,27 @@ import numpy as np
 import pyarrow.parquet as pq
 
 ROOT = Path(__file__).resolve().parents[2]
-RUN_DIR = ROOT / "artifacts/runs/lstm_h64_l2_s42"
-VOCAB = ROOT / "datasets/processed/vocab.json"
-SEQS = ROOT / "datasets/processed/sequences.parquet"
-KB = ROOT / "knowledge_base"
-GGUF = ROOT / "artifacts/models/qwen2.5-1.5b-q4km.gguf"
+# Shipped build: ANOMLUME_RESOURCES = read-only bundled artifacts, ANOMLUME_DATA = writable app-data.
+# Dev: both fall back to the repo layout.
+_RES = Path(os.environ["ANOMLUME_RESOURCES"]) if os.environ.get("ANOMLUME_RESOURCES") else ROOT
+_DATA = Path(os.environ["ANOMLUME_DATA"]) if os.environ.get("ANOMLUME_DATA") else (ROOT / "artifacts")
+RUN_DIR = _RES / "artifacts/runs/lstm_h64_l2_s42"
+VOCAB = _RES / "datasets/processed/vocab.json"
+SEQS = _RES / "datasets/processed/sequences.parquet"
+KB = _RES / "knowledge_base"
+# Optional local LLM: user drops a GGUF into the writable data dir; absent in the default ship.
+GGUF = _DATA / "models/qwen2.5-1.5b-q4km.gguf"
 FPR = 0.005
 MIN_RELEVANCE = 0.71
+# Threshold calibrated once on val-normal (docs/STAGE2_FINAL.md); shipped so the sidecar needs
+# neither sequences.parquet nor a slow first-run calibration.
+_TAU_SHIPPED = 6.736255645751953
+
+
+def _have_llama() -> bool:
+    import importlib.util
+
+    return importlib.util.find_spec("llama_cpp") is not None
 
 
 class RealServices:
@@ -30,7 +45,7 @@ class RealServices:
         self.enable_llm = enable_llm
         from backend.api.jobstore import JobStore
 
-        self._store = JobStore(ROOT / "artifacts/jobs.sqlite")
+        self._store = JobStore(_DATA / "jobs.sqlite")
 
     # ---- health (no heavy load) ----
     def health(self) -> dict:
@@ -38,7 +53,7 @@ class RealServices:
             "status": "ok",
             "detector": (RUN_DIR / "model.pt").exists() and VOCAB.exists(),
             "retrieval": KB.exists(),
-            "llm": self.enable_llm and GGUF.exists(),
+            "llm": self.enable_llm and GGUF.exists() and _have_llama(),
         }
 
     # ---- lazy components ----
@@ -61,6 +76,11 @@ class RealServices:
 
     @cached_property
     def _tau(self) -> float:
+        env = os.environ.get("ANOMLUME_TAU")
+        if env:
+            return float(env)
+        if not SEQS.exists():
+            return _TAU_SHIPPED
         from backend.evaluation.threshold import threshold_for_fpr
         from backend.models.detector import fast_block_scores
 
@@ -86,7 +106,7 @@ class RealServices:
             chunks += chunk_document(
                 f.read_text(encoding="utf-8"), doc_id=f.stem, source=str(f), max_chars=800
             )
-        store = RetrievalStore(ROOT / "artifacts/retrieval_api.sqlite")
+        store = RetrievalStore(_DATA / "retrieval_api.sqlite")
         if store.count() == 0:
             store.add(chunks)
         emb = Embedder()
@@ -98,9 +118,13 @@ class RealServices:
     def _llm(self):
         if not (self.enable_llm and GGUF.exists()):
             return None
-        from backend.llm.investigation import LlamaCppClient
+        try:
+            from backend.llm.investigation import LlamaCppClient
 
-        return LlamaCppClient(str(GGUF), n_threads=4)
+            return LlamaCppClient(str(GGUF), n_threads=4)
+        except ImportError:
+            # llama-cpp-python is an optional add-on; detection + retrieval work without it.
+            return None
 
     @cached_property
     def _parser(self):

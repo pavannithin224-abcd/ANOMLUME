@@ -194,3 +194,11 @@ tbody tr.sel td:first-child{box-shadow:inset 2px 0 0 var(--acc);}
 .kbdoc code{font-family:var(--mono);font-size:11.5px;background:#070708;border:1px solid var(--bd);border-radius:4px;padding:1px 5px;color:#8ce0c8;}
 .kbdoc strong{color:var(--txt);}
 
+
+/* boot splash — shown until the local backend answers /health */
+.boot{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:var(--bg,#050507)}
+.bootcard{display:flex;flex-direction:column;align-items:center;text-align:center;max-width:380px;padding:0 24px}
+.bspin{width:26px;height:26px;border-radius:50%;border:2.5px solid #1b1b1f;border-top-color:#00d992;animation:bspin .8s linear infinite;margin:4px 0 16px}
+@keyframes bspin{to{transform:rotate(360deg)}}
+.boot .bt{font-size:14px;font-weight:600;color:var(--fg,#e8e8ea);letter-spacing:.2px}
+.boot .bs{margin-top:8px;font-size:12px;line-height:1.5;color:var(--muted,#8a8a93)}
