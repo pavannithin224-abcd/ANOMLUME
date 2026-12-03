@@ -13,6 +13,12 @@ import sys
 
 
 def main() -> None:
+    # Shipped build is self-contained: the bge embedder is bundled under ANOMLUME_RESOURCES,
+    # so default to offline and never stall on a Hugging Face network call. Callers can override.
+    if os.environ.get("ANOMLUME_RESOURCES"):
+        os.environ.setdefault("HF_HUB_OFFLINE", "1")
+        os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
+
     import uvicorn
 
     from backend.api.app import create_app

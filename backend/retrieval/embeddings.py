@@ -6,17 +6,30 @@ working when the RAG extras are not installed. Vectors are L2-normalized, so inn
 
 from __future__ import annotations
 
+import os
+from pathlib import Path
+
 import numpy as np
 
 DEFAULT_MODEL = "BAAI/bge-small-en-v1.5"
+
+
+def _resolve_model(name: str) -> str:
+    """Prefer the bundled local copy (shipped build) over a Hugging Face download."""
+    res = os.environ.get("ANOMLUME_RESOURCES")
+    if res:
+        local = Path(res) / "models" / "bge-small-en-v1.5"
+        if (local / "config.json").exists():
+            return str(local)
+    return name
 
 
 class Embedder:
     def __init__(self, model_name: str = DEFAULT_MODEL) -> None:
         from sentence_transformers import SentenceTransformer  # lazy, optional dependency
 
-        self.model_name = model_name
-        self._model = SentenceTransformer(model_name)
+        self.model_name = _resolve_model(model_name)
+        self._model = SentenceTransformer(self.model_name)
         get_dim = getattr(self._model, "get_embedding_dimension", None) or (
             self._model.get_sentence_embedding_dimension
         )

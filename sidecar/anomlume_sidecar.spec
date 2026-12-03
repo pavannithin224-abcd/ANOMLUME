@@ -13,6 +13,7 @@ for pkg in (
     "faiss",
     "sentence_transformers",
     "transformers",
+    "kernels",
     "tokenizers",
     "huggingface_hub",
     "safetensors",

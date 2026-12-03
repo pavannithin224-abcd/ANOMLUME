@@ -4,7 +4,7 @@
 logs, learns what *normal* looks like, flags anomalous blocks, and explains them against a
 grounded knowledge base — all running on your own machine.
 
-> **Honest scope:** detection runs fully locally and privately. The optional LLM explanation
+> **Honest scope:** detection AND retrieval run fully locally and privately (the bge embedder is bundled — no network needed). The optional LLM explanation
 > layer is off by default; it can be enabled with a local model or (later) a cloud provider you
 > configure. ANOMLUME is *local-first and private by default* — not a cloud service.
 
@@ -79,7 +79,7 @@ Datasets and large models are **not** in git — see `scripts/` for download + a
 
 ## Tech
 
-PyTorch (LSTM), Drain3, FAISS + BM25 (hybrid retrieval, RRF), sentence-transformers (bge-small),
+PyTorch (LSTM), Drain3, FAISS + BM25 (hybrid retrieval, RRF), sentence-transformers (bge-small, bundled for offline use),
 FastAPI, Tauri 2 (Rust) + React/TypeScript. Backend packaged as a PyInstaller sidecar the desktop
 app spawns and supervises.
 
