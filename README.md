@@ -10,6 +10,26 @@ grounded knowledge base — all running on your own machine.
 
 ---
 
+## Screenshots
+
+**Command Center** — import a log, see the PULSE anomaly signal, flagged incidents, and the Grounded Investigator's per-event analysis (expected vs. actual event, NLL spike):
+
+![Command Center](docs/screenshots/01-command-center.png)
+
+**Model Lab** — the frozen, test-once evaluation: PR-AUC, ROC, retrieval quality, and PULSE vs. baselines:
+
+![Model Lab](docs/screenshots/02-model-lab.png)
+
+| Settings — pluggable LLM provider | Log Explorer — raw lines + event IDs |
+|---|---|
+| ![Settings](docs/screenshots/03-settings.png) | ![Log Explorer](docs/screenshots/05-log-explorer.png) |
+
+**Knowledge Base** — the HDFS reference docs the Investigator cites from:
+
+![Knowledge Base](docs/screenshots/04-knowledge-base.png)
+
+---
+
 ## What it does
 
 ```
