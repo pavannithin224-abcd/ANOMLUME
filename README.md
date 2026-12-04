@@ -53,12 +53,23 @@ First launch loads the model and takes a few seconds (you'll see "Starting local
 
 ---
 
-## Enabling the optional local LLM
+## Enabling the Grounded Investigator
 
-The default build ships **without** a local LLM (detection + retrieval work without it; the
-investigator abstains cleanly). To enable fully-local explanations, drop a compatible GGUF model
-into the app data folder (`%LOCALAPPDATA%\com.dell.anomlume-desktop\models\`) and install
-`llama-cpp-python`. See `docs/` for details.
+By default the Investigator **abstains** — it finds and shows the evidence but does not write an
+explanation (detection + retrieval are fully local and always on). Open **Settings** in the app to
+choose who writes the explanation:
+
+| Provider | What it is | Privacy |
+|---|---|---|
+| **None** (default) | evidence only; abstains | fully local |
+| **Local — Ollama** | install [Ollama](https://ollama.com), run `ollama pull qwen2.5:1.5b` | fully local / offline |
+| **Anthropic** | your Claude API key | evidence passages sent to Anthropic |
+| **OpenAI** | your OpenAI API key | evidence passages sent to OpenAI |
+
+Pick a provider, fill in the model/endpoint or API key, and hit **Test connection**. Keys are
+stored only on your machine (`%LOCALAPPDATA%\com.dell.anomlume-desktop\llm_config.json`), never in
+the project or the repo. Regardless of provider: **PULSE decides anomalies, not the LLM**; the LLM
+never runs commands; and every answer passes the cite-or-abstain verifier.
 
 ---
 
